@@ -20,4 +20,5 @@ This feature is available to all users in the channel. The following commands ca
 | `!top <limit>` | Get the top terms by hits |
 | `!search <term>` | Search for similar `<term>` |
 | `!find <text>` | Find terms whose meaning contains `<text>` |
-| `!forget <term>` | Delete a `<term>` from the dictionary, it can be done only by admin channels or zbot global admis |
+| `!forget <term>` | Delete a `<term>` from the dictionary, it can be done only by an admin channels or zbot global admis |
+| `!last` | Get the last learned term |

@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-viper/mapstructure/v2"
 	command "github.com/ssalvatori/zbot-telegram/commands"
+	commandLearn "github.com/ssalvatori/zbot-telegram/commands/learn"
 	"github.com/ssalvatori/zbot-telegram/db"
 	"github.com/ssalvatori/zbot-telegram/user"
 	"github.com/ssalvatori/zbot-telegram/utils"
@@ -158,17 +159,17 @@ func (b *Bot) buildLearnCommands() *command.CommandsList {
 	d := b.db
 
 	cl := &command.CommandsList{List: list.New()}
-	cl.Chain("last", &command.LastCommand{Db: b.db}, lv.Last)
-	cl.Chain("rand", &command.RandCommand{Db: b.db}, lv.Rand)
-	cl.Chain("who", &command.WhoCommand{Db: b.db}, lv.Who)
-	cl.Chain("find", &command.FindCommand{Db: d}, lv.Find)
-	cl.Chain("get", &command.GetCommand{Db: d}, lv.Get)
-	cl.Chain("search", &command.SearchCommand{Db: d}, lv.Search)
-	cl.Chain("stats", &command.StatsCommand{Db: d}, lv.Stats)
-	cl.Chain("learn", &command.LearnCommand{Db: d}, lv.Learn)
-	cl.Chain("append", &command.AppendCommand{Db: d}, lv.Append)
-	cl.Chain("forget", &command.ForgetCommand{Db: d}, lv.Forget)
-	cl.Chain("lock", &command.LockCommand{Db: d}, lv.Lock)
+	cl.Chain("last", &commandLearn.LastCommand{Db: b.db}, lv.Last)
+	cl.Chain("rand", &commandLearn.RandCommand{Db: b.db}, lv.Rand)
+	cl.Chain("who", &commandLearn.WhoCommand{Db: b.db}, lv.Who)
+	cl.Chain("find", &commandLearn.FindCommand{Db: d}, lv.Find)
+	cl.Chain("get", &commandLearn.GetCommand{Db: d}, lv.Get)
+	cl.Chain("search", &commandLearn.SearchCommand{Db: d}, lv.Search)
+	cl.Chain("stats", &commandLearn.StatsCommand{Db: d}, lv.Stats)
+	cl.Chain("learn", &commandLearn.LearnCommand{Db: d}, lv.Learn)
+	cl.Chain("append", &commandLearn.AppendCommand{Db: d}, lv.Append)
+	cl.Chain("forget", &commandLearn.ForgetCommand{Db: d}, lv.Forget)
+	cl.Chain("lock", &commandLearn.LockCommand{Db: d}, lv.Lock)
 
 	return cl
 }

@@ -1,4 +1,4 @@
-package command
+package command_learn
 
 import (
 	"fmt"
@@ -7,6 +7,7 @@ import (
 
 	"log/slog"
 
+	command "github.com/ssalvatori/zbot-telegram/commands"
 	"github.com/ssalvatori/zbot-telegram/db"
 	"github.com/ssalvatori/zbot-telegram/user"
 )
@@ -31,14 +32,14 @@ func (handler *LastCommand) SetDb(db db.ZbotDatabase) {}
 func (handler *LastCommand) ProcessText(text string, user user.User, channelID int, channelName string, private bool, isCommand bool) (string, error) {
 
 	if private {
-		return "", ErrNextCommand
+		return "", command.ErrNextCommand
 	}
 
 	commandPattern := regexp.MustCompile(`^!last$`)
 
 	if commandPattern.MatchString(text) {
-		if checkLearnCommandOnChannel(channelName) {
-			return "", ErrLearnDisabledChannel
+		if command.CheckLearnCommandOnChannel(channelName) {
+			return "", command.ErrLearnDisabledChannel
 		}
 		lastItems, err := handler.Db.Last(uint(channelID), LAST_ITEMS)
 		if err != nil {
@@ -47,7 +48,7 @@ func (handler *LastCommand) ProcessText(text string, user user.User, channelID i
 		}
 		return PrintTerms(lastItems), nil
 	}
-	return "", ErrNextCommand
+	return "", command.ErrNextCommand
 }
 
 // PrintTerms .

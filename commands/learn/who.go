@@ -1,4 +1,4 @@
-package command
+package command_learn
 
 import (
 	"errors"
@@ -7,6 +7,7 @@ import (
 
 	"log/slog"
 
+	command "github.com/ssalvatori/zbot-telegram/commands"
 	"github.com/ssalvatori/zbot-telegram/db"
 	"github.com/ssalvatori/zbot-telegram/user"
 	"github.com/ssalvatori/zbot-telegram/utils"
@@ -34,14 +35,14 @@ func (handler *WhoCommand) ShowDescription() string        { return WhoDescripti
 func (handler *WhoCommand) ProcessText(text string, user user.User, channelID int, channelName string, private bool, isCommand bool) (string, error) {
 
 	if private {
-		return "", ErrNextCommand
+		return "", command.ErrNextCommand
 	}
 
 	commandPattern := regexp.MustCompile(`^!who\s(\S*)$`)
 
 	if commandPattern.MatchString(text) {
-		if checkLearnCommandOnChannel(channelName) {
-			return "", ErrLearnDisabledChannel
+		if command.CheckLearnCommandOnChannel(channelName) {
+			return "", command.ErrLearnDisabledChannel
 		}
 
 		term := commandPattern.FindStringSubmatch(text)
@@ -54,13 +55,13 @@ func (handler *WhoCommand) ProcessText(text string, user user.User, channelID in
 				return "", fmt.Errorf("definition [%s] not found", item.Term)
 			}
 			slog.Error("who get error", "err", err)
-			return "", ErrInternalError
+			return "", command.ErrInternalError
 		}
 
 		err = handler.Db.IncreaseHits(Item.ID)
 		if err != nil {
 			slog.Error("who increase hits error", "err", err)
-			return "", ErrInternalError
+			return "", command.ErrInternalError
 			// if !errors.Is(err, db.ErrInternalError) {
 			// 	return "Internal Error, check logs", nil
 			// }
@@ -69,5 +70,5 @@ func (handler *WhoCommand) ProcessText(text string, user user.User, channelID in
 		return fmt.Sprintf("[%s] by [%s] on [%v] hits [%d]", Item.Term, Item.Author, utils.ConvertToDateToUTC(Item.UpdatedAt), Item.Hits), nil
 	}
 
-	return "", ErrNextCommand
+	return "", command.ErrNextCommand
 }

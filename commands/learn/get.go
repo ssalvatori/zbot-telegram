@@ -1,4 +1,4 @@
-package command
+package command_learn
 
 import (
 	"errors"
@@ -8,6 +8,7 @@ import (
 
 	"log/slog"
 
+	command "github.com/ssalvatori/zbot-telegram/commands"
 	"github.com/ssalvatori/zbot-telegram/db"
 	"github.com/ssalvatori/zbot-telegram/user"
 )
@@ -29,15 +30,15 @@ func (handler *GetCommand) ShowDescription() string        { return GetDescripti
 func (handler *GetCommand) ProcessText(text string, user user.User, channelID int, channelName string, private bool, isCommand bool) (string, error) {
 
 	if private {
-		return "", ErrNextCommand
+		return "", command.ErrNextCommand
 	}
 
 	commandPattern := regexp.MustCompile(`^\?\s(\S*)`)
 	var result string
 
 	if commandPattern.MatchString(text) {
-		if checkLearnCommandOnChannel(channelName) {
-			return "", ErrLearnDisabledChannel
+		if command.CheckLearnCommandOnChannel(channelName) {
+			return "", command.ErrLearnDisabledChannel
 		}
 		term := commandPattern.FindStringSubmatch(text)
 		definition, err := handler.Db.Get(strings.ToLower(term[1]), uint(channelID))
@@ -46,17 +47,17 @@ func (handler *GetCommand) ProcessText(text string, user user.User, channelID in
 				return fmt.Sprintf("[%s] Not found!", term[1]), nil
 			}
 			slog.Error("get error", "err", err)
-			return "", ErrInternalError
+			return "", command.ErrInternalError
 
 		}
 		err = handler.Db.IncreaseHits(definition.ID)
 		if err != nil {
 			slog.Error("increase hits error", "err", err)
-			return "", ErrInternalError
+			return "", command.ErrInternalError
 		}
 		result = fmt.Sprintf("[%s] - [%s]", definition.Term, definition.Meaning)
 		//		}
 		return result, nil
 	}
-	return "", ErrNextCommand
+	return "", command.ErrNextCommand
 }

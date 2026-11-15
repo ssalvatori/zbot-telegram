@@ -1,9 +1,10 @@
-package command
+package command_learn
 
 import (
 	"fmt"
 	"regexp"
 
+	command "github.com/ssalvatori/zbot-telegram/commands"
 	"github.com/ssalvatori/zbot-telegram/db"
 	"github.com/ssalvatori/zbot-telegram/user"
 )
@@ -25,14 +26,14 @@ func (handler *ForgetCommand) ShowDescription() string        { return ForgetDes
 func (handler *ForgetCommand) ProcessText(text string, user user.User, channelID int, channelName string, private bool, isCommand bool) (string, error) {
 
 	if private {
-		return "", ErrNextCommand
+		return "", command.ErrNextCommand
 	}
 
 	commandPattern := regexp.MustCompile(`^!forget\s(\S*)$`)
 
 	if commandPattern.MatchString(text) {
-		if checkLearnCommandOnChannel(channelName) {
-			return "", ErrLearnDisabledChannel
+		if command.CheckLearnCommandOnChannel(channelName) {
+			return "", command.ErrLearnDisabledChannel
 		}
 		term := commandPattern.FindStringSubmatch(text)
 		def := db.Definition{
@@ -41,9 +42,9 @@ func (handler *ForgetCommand) ProcessText(text string, user user.User, channelID
 		}
 		err := handler.Db.Forget(def)
 		if err != nil {
-			return "", ErrInternalError
+			return "", command.ErrInternalError
 		}
 		return fmt.Sprintf("[%s] deleted", def.Term), nil
 	}
-	return "", ErrNextCommand
+	return "", command.ErrNextCommand
 }

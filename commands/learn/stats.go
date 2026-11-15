@@ -1,4 +1,4 @@
-package command
+package command_learn
 
 import (
 	"fmt"
@@ -6,6 +6,7 @@ import (
 
 	"log/slog"
 
+	command "github.com/ssalvatori/zbot-telegram/commands"
 	"github.com/ssalvatori/zbot-telegram/db"
 	"github.com/ssalvatori/zbot-telegram/user"
 )
@@ -27,14 +28,14 @@ func (handler *StatsCommand) ShowDescription() string        { return StatsDescr
 func (handler *StatsCommand) ProcessText(text string, user user.User, channelID int, channelName string, private bool, isCommand bool) (string, error) {
 
 	if private {
-		return "", ErrNextCommand
+		return "", command.ErrNextCommand
 	}
 
 	commandPattern := regexp.MustCompile(`^!stats$`)
 
 	if commandPattern.MatchString(text) {
-		if checkLearnCommandOnChannel(channelName) {
-			return "", ErrLearnDisabledChannel
+		if command.CheckLearnCommandOnChannel(channelName) {
+			return "", command.ErrLearnDisabledChannel
 		}
 		statTotal, err := handler.Db.Statistics(uint(channelID))
 		if err != nil {
@@ -45,5 +46,5 @@ func (handler *StatsCommand) ProcessText(text string, user user.User, channelID 
 
 	}
 	//	return "", result
-	return "", ErrNextCommand
+	return "", command.ErrNextCommand
 }

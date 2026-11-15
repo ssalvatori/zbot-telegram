@@ -153,8 +153,8 @@ type zbotCommand interface {
 	ShowDescription() string
 }
 
-// getTerms transform Definition array into an array of term
-func getTerms(items []db.Definition) []string {
+// GetTerms transform Definition array into an array of term
+func GetTerms(items []db.Definition) []string {
 	var terms []string
 	for _, item := range items {
 		if item.Term != "" {
@@ -221,8 +221,8 @@ func GetMinimumLevel(commandName string, minimumLevels Levels) int {
 	return int(f.Int())
 }
 
-// checkLearnCommandOnChannel check if channel is in list of channel where learn commands should be disabled
-func checkLearnCommandOnChannel(channel string) bool {
+// CheckLearnCommandOnChannel check if channel is in list of channel where learn commands should be disabled
+func CheckLearnCommandOnChannel(channel string) bool {
 
 	slog.Debug(fmt.Sprintf("Checking channel [%v] is in the disabled learn list", channel))
 	slog.Debug(fmt.Sprintf("Disable learn channels: %v", DisableLearnChannels))

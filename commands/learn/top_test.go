@@ -1,8 +1,9 @@
-package command
+package command_learn
 
 import (
 	"testing"
 
+	command "github.com/ssalvatori/zbot-telegram/commands"
 	"github.com/ssalvatori/zbot-telegram/db"
 	"github.com/stretchr/testify/assert"
 )
@@ -22,10 +23,10 @@ func TestTopCommandOK(t *testing.T) {
 }
 
 func TestTopCommandDisabledChannel(t *testing.T) {
-	DisableLearnChannels = []string{"disabled-chat"}
-	defer func() { DisableLearnChannels = nil }()
+	command.DisableLearnChannels = []string{"disabled-chat"}
+	defer func() { command.DisableLearnChannels = nil }()
 	_, err := topCommand.ProcessText("!top", userTest, 0, "disabled-chat", false, false)
-	assert.Equal(t, ErrLearnDisabledChannel, err)
+	assert.Equal(t, command.ErrLearnDisabledChannel, err)
 }
 
 func TestTopCommandNotMatch(t *testing.T) {
@@ -39,7 +40,7 @@ func TestTopCommandNotMatch(t *testing.T) {
 
 func TestTopCommandPrivate(t *testing.T) {
 	_, err := topCommand.ProcessText("!top", userTest, 0, "testchat", true, false)
-	assert.Equal(t, ErrNextCommand, err, "Private message")
+	assert.Equal(t, command.ErrNextCommand, err, "Private message")
 }
 
 func TestTopCommandSetDb(t *testing.T) {

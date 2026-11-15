@@ -1,4 +1,4 @@
-package command
+package command_learn
 
 import (
 	"errors"
@@ -9,6 +9,7 @@ import (
 
 	"log/slog"
 
+	command "github.com/ssalvatori/zbot-telegram/commands"
 	"github.com/ssalvatori/zbot-telegram/db"
 	"github.com/ssalvatori/zbot-telegram/user"
 )
@@ -31,14 +32,14 @@ func (handler *RandCommand) ShowDescription() string        { return RandDescrip
 func (handler *RandCommand) ProcessText(text string, user user.User, channelID int, channelName string, private bool, isCommand bool) (string, error) {
 
 	if private {
-		return "", ErrNextCommand
+		return "", command.ErrNextCommand
 	}
 
 	commandPattern := regexp.MustCompile(`^!rand(\s+(\d+))?$`)
 
 	if commandPattern.MatchString(text) {
-		if checkLearnCommandOnChannel(channelName) {
-			return "", ErrLearnDisabledChannel
+		if command.CheckLearnCommandOnChannel(channelName) {
+			return "", command.ErrLearnDisabledChannel
 		}
 		term := commandPattern.FindStringSubmatch(text)
 		limit := 1
@@ -73,5 +74,5 @@ func (handler *RandCommand) ProcessText(text string, user user.User, channelID i
 
 		return strings.Join(output, "\n\n\n"), nil
 	}
-	return "", ErrNextCommand
+	return "", command.ErrNextCommand
 }

@@ -1,4 +1,4 @@
-package command
+package command_learn
 
 import (
 	"errors"
@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	command "github.com/ssalvatori/zbot-telegram/commands"
 	"github.com/ssalvatori/zbot-telegram/db"
 	"github.com/ssalvatori/zbot-telegram/user"
 
@@ -31,14 +32,14 @@ func (handler *SearchCommand) ShowDescription() string        { return SearchDes
 func (handler *SearchCommand) ProcessText(text string, user user.User, channelID int, channelName string, private bool, isCommand bool) (string, error) {
 
 	if private {
-		return "", ErrNextCommand
+		return "", command.ErrNextCommand
 	}
 
 	commandPattern := regexp.MustCompile(`^!search\s(\S*)`)
 
 	if commandPattern.MatchString(text) {
-		if checkLearnCommandOnChannel(channelName) {
-			return "", ErrLearnDisabledChannel
+		if command.CheckLearnCommandOnChannel(channelName) {
+			return "", command.ErrLearnDisabledChannel
 		}
 		term := commandPattern.FindStringSubmatch(text)
 		results, err := handler.Db.Search(term[1], uint(channelID), findSearch)
@@ -49,7 +50,7 @@ func (handler *SearchCommand) ProcessText(text string, user user.User, channelID
 			slog.Error("search error", "err", err)
 			return "", fmt.Errorf("internal error, check logs")
 		}
-		return strings.Join(getTerms(results), " "), nil
+		return strings.Join(command.GetTerms(results), " "), nil
 	}
-	return "", ErrNextCommand
+	return "", command.ErrNextCommand
 }

@@ -1,8 +1,9 @@
-package command
+package command_learn
 
 import (
 	"testing"
 
+	command "github.com/ssalvatori/zbot-telegram/commands"
 	"github.com/ssalvatori/zbot-telegram/db"
 	"github.com/stretchr/testify/assert"
 )
@@ -33,17 +34,17 @@ func TestRandCommandWithLimit(t *testing.T) {
 }
 
 func TestRandCommandDisabledChannel(t *testing.T) {
-	DisableLearnChannels = []string{"disabled-chat"}
-	defer func() { DisableLearnChannels = nil }()
+	command.DisableLearnChannels = []string{"disabled-chat"}
+	defer func() { command.DisableLearnChannels = nil }()
 	_, err := randCommand.ProcessText("!rand", userTest, 0, "disabled-chat", false, false)
-	assert.Equal(t, ErrLearnDisabledChannel, err)
+	assert.Equal(t, command.ErrLearnDisabledChannel, err)
 }
 
 func TestRandCommandNotMatch(t *testing.T) {
 
 	result, err := randCommand.ProcessText("!rand6", userTest, 0, "testchat", false, false)
 	assert.Equal(t, "", result, "Empty output doesn't match")
-	assert.Equal(t, err, ErrNextCommand, "Command doesn't match")
+	assert.Equal(t, err, command.ErrNextCommand, "Command doesn't match")
 }
 
 func TestRandCommandError(t *testing.T) {

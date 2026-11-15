@@ -1,8 +1,9 @@
-package command
+package command_learn
 
 import (
 	"testing"
 
+	command "github.com/ssalvatori/zbot-telegram/commands"
 	"github.com/ssalvatori/zbot-telegram/db"
 	"github.com/stretchr/testify/assert"
 )
@@ -28,17 +29,17 @@ func TestSearchCommandOK(t *testing.T) {
 	assert.Equal(t, "", result, "Search empty")
 }
 func TestSearchCommandDisabledChannel(t *testing.T) {
-	DisableLearnChannels = []string{"disabled-chat"}
-	defer func() { DisableLearnChannels = nil }()
+	command.DisableLearnChannels = []string{"disabled-chat"}
+	defer func() { command.DisableLearnChannels = nil }()
 	_, err := searchCommand.ProcessText("!search foo", userTest, 0, "disabled-chat", false, false)
-	assert.Equal(t, ErrLearnDisabledChannel, err)
+	assert.Equal(t, command.ErrLearnDisabledChannel, err)
 }
 
 func TestSearchCommandNotMatch(t *testing.T) {
 
 	result, err := searchCommand.ProcessText("!search6", userTest, 0, "testchat", false, false)
 	assert.Equal(t, "", result, "Empty output doesn't match")
-	assert.Equal(t, err, ErrNextCommand, "Error output doesn't match")
+	assert.Equal(t, err, command.ErrNextCommand, "Error output doesn't match")
 }
 
 func TestSearchCommandError(t *testing.T) {

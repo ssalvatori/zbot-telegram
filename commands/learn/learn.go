@@ -1,4 +1,4 @@
-package command
+package command_learn
 
 import (
 	"fmt"
@@ -6,6 +6,7 @@ import (
 
 	"log/slog"
 
+	command "github.com/ssalvatori/zbot-telegram/commands"
 	"github.com/ssalvatori/zbot-telegram/db"
 	"github.com/ssalvatori/zbot-telegram/user"
 )
@@ -26,15 +27,15 @@ func (handler *LearnCommand) ShowDescription() string        { return LearnDescr
 func (handler *LearnCommand) ProcessText(text string, user user.User, channelID int, channelName string, private bool, isCommand bool) (string, error) {
 
 	if private {
-		return "", ErrNextCommand
+		return "", command.ErrNextCommand
 	}
 
 	commandPattern := regexp.MustCompile(`(?s)^!learn\s(\S*)\s(.*)`)
 
 	if commandPattern.MatchString(text) {
 		// nowDate := time.Now().Format("2006-01-02")
-		if checkLearnCommandOnChannel(channelName) {
-			return "", ErrLearnDisabledChannel
+		if command.CheckLearnCommandOnChannel(channelName) {
+			return "", command.ErrLearnDisabledChannel
 		}
 		term := commandPattern.FindStringSubmatch(text)
 		def := db.Definition{
@@ -52,5 +53,5 @@ func (handler *LearnCommand) ProcessText(text string, user user.User, channelID 
 		return fmt.Sprintf("[%s] - [%s]", usedTerm, def.Meaning), nil
 	}
 
-	return "", ErrNextCommand
+	return "", command.ErrNextCommand
 }

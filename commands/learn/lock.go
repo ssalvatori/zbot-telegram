@@ -1,4 +1,4 @@
-package command
+package command_learn
 
 import (
 	"fmt"
@@ -6,6 +6,7 @@ import (
 
 	"log/slog"
 
+	command "github.com/ssalvatori/zbot-telegram/commands"
 	"github.com/ssalvatori/zbot-telegram/db"
 	"github.com/ssalvatori/zbot-telegram/user"
 )
@@ -27,14 +28,14 @@ func (handler *LockCommand) ShowDescription() string        { return LockDescrip
 func (handler *LockCommand) ProcessText(text string, user user.User, channelID int, channelName string, private bool, isCommand bool) (string, error) {
 
 	if private {
-		return "", ErrNextCommand
+		return "", command.ErrNextCommand
 	}
 
 	commandPattern := regexp.MustCompile(`^!lock\s(\S*)$`)
 
 	if commandPattern.MatchString(text) {
-		if checkLearnCommandOnChannel(channelName) {
-			return "", ErrLearnDisabledChannel
+		if command.CheckLearnCommandOnChannel(channelName) {
+			return "", command.ErrLearnDisabledChannel
 		}
 		term := commandPattern.FindStringSubmatch(text)
 		def := db.Definition{
@@ -50,5 +51,5 @@ func (handler *LockCommand) ProcessText(text string, user user.User, channelID i
 		return fmt.Sprintf("[%s] locked", def.Term), nil
 	}
 
-	return "", ErrNextCommand
+	return "", command.ErrNextCommand
 }

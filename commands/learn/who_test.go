@@ -1,8 +1,9 @@
-package command
+package command_learn
 
 import (
 	"testing"
 
+	command "github.com/ssalvatori/zbot-telegram/commands"
 	"github.com/ssalvatori/zbot-telegram/db"
 	"github.com/stretchr/testify/assert"
 )
@@ -24,10 +25,10 @@ func TestWhoCommand(t *testing.T) {
 }
 
 func TestWhoCommandDisabledChannel(t *testing.T) {
-	DisableLearnChannels = []string{"disabled-chat"}
-	defer func() { DisableLearnChannels = nil }()
+	command.DisableLearnChannels = []string{"disabled-chat"}
+	defer func() { command.DisableLearnChannels = nil }()
 	_, err := whoCommand.ProcessText("!who foo", userTest, 0, "disabled-chat", false, false)
-	assert.Equal(t, ErrLearnDisabledChannel, err)
+	assert.Equal(t, command.ErrLearnDisabledChannel, err)
 }
 
 func TestWhoCommandNotMatch(t *testing.T) {

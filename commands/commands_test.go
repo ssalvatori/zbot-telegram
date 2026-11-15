@@ -86,23 +86,11 @@ func TestCommandsShowHelp(t *testing.T) {
 		wantHelp        string
 		wantDescription string
 	}{
-		{"append", &AppendCommand{}, AppendHelpMessage, AppendDescription},
-		{"find", &FindCommand{}, FindHelpMessage, FindDescription},
-		{"forget", &ForgetCommand{}, ForgetHelpMessage, ForgetDescription},
-		{"get", &GetCommand{}, GetHelpMessage, GetDescription},
 		{"help", &HelpCommand{}, HelpMessage, HelpDescription},
 		{"ignore", &IgnoreCommand{}, IgnoreHelpMessage, IgnoreDescription},
-		{"last", &LastCommand{}, LastHelpMessage, LastDescription},
-		{"learn", &LearnCommand{}, LearnHelpMessage, LearnDescription},
 		{"level", &LevelCommand{}, LevelHelpMessage, LevelDescription},
-		{"lock", &LockCommand{}, LockHelpMessage, LockDescription},
 		{"ping", &PingCommand{}, PingHelpMessage, PingDescription},
-		{"rand", &RandCommand{}, RandHelpMessage, RandDescription},
-		{"search", &SearchCommand{}, SearchHelpMessage, SearchDescription},
-		{"stats", &StatsCommand{}, StatsHelpMessage, StatsDescription},
-		{"top", &TopCommand{}, TopHelpMessage, TopDescription},
 		{"version", &VersionCommand{}, VersionHelpMessage, VersionDescription},
-		{"who", &WhoCommand{}, WhoHelpMessage, WhoDescription},
 		{"external", &ExternalCommand{}, ExternalHelpMessage, ExternalDescription},
 	}
 
@@ -131,7 +119,7 @@ func TestGetTerms(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, getTerms(tt.items))
+			assert.Equal(t, tt.want, GetTerms(tt.items))
 		})
 	}
 }
@@ -297,7 +285,7 @@ func TestCheckLearnCommandOnChannel(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, checkLearnCommandOnChannel(tt.channel))
+			assert.Equal(t, tt.want, CheckLearnCommandOnChannel(tt.channel))
 		})
 	}
 }
