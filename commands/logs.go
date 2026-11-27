@@ -1,13 +1,12 @@
 package command
 
 import (
-	"fmt"
 	"log/slog"
 	"os"
 	"regexp"
 	"strings"
 
-	"github.com/ssalvatori/zbot-telegram/user"
+	"github.com/ssalvatori/zbot-telegram/repository"
 )
 
 const LogsHelpMessage = "!logs - show the last log entries (admins, private chat)"
@@ -27,7 +26,7 @@ type LogsCommand struct {
 func (handler *LogsCommand) ShowHelp(args ...string) string { return LogsHelpMessage }
 func (handler *LogsCommand) ShowDescription() string        { return LogsDescription }
 
-func (handler *LogsCommand) ProcessText(text string, u user.User, channelID int, channelName string, private bool, isCommand bool) (string, error) {
+func (handler *LogsCommand) ProcessText(text string, u repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 
 	commandPattern := regexp.MustCompile(`^!logs$`)
 
@@ -36,7 +35,7 @@ func (handler *LogsCommand) ProcessText(text string, u user.User, channelID int,
 		if err != nil {
 			slog.Error("read logs error", "err", err)
 		}
-		slog.Info(fmt.Sprintf("Fetching %d log entries requested by %s", logsDefaultLimit, u.Username))
+		slog.Info("fetching log entries", "limit", logsDefaultLimit, "user", u.Username)
 		return truncateMessage(msg, telegramMaxMessageLength), nil
 	}
 

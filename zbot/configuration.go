@@ -5,14 +5,14 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/ssalvatori/zbot-telegram/db"
+	"github.com/ssalvatori/zbot-telegram/repository"
 	"go.yaml.in/yaml/v3"
 )
 
 // Configuration contains the settings loaded from the bot configuration file.
 type Configuration struct {
 	Zbot    ConfigurationZbot    `yaml:"zbot"`
-	Db      db.Config            `yaml:"db"`
+	Db      repository.Config    `yaml:"db"`
 	Modules ConfigurationModules `yaml:"modules"`
 }
 
@@ -21,7 +21,6 @@ type ConfigurationZbot struct {
 	Token          string  `yaml:"token"`
 	IgnoreDuration int     `yaml:"ignore_duration"`
 	Ignore         bool    `yaml:"ignore"`
-	Level          bool    `yaml:"level"`
 	Admins         []int64 `yaml:"admins"`
 }
 
@@ -48,7 +47,7 @@ func LoadConfiguration(filename string) (*Configuration, error) {
 
 	c := &Configuration{}
 	if err := yaml.Unmarshal(buf, c); err != nil {
-		return nil, fmt.Errorf("in file %q: %v", filename, err)
+		return nil, fmt.Errorf("in file %q: %w", filename, err)
 	}
 
 	return c, nil

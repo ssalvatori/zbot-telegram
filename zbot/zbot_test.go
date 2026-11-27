@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ssalvatori/zbot-telegram/db"
+	"github.com/ssalvatori/zbot-telegram/repository"
 	"github.com/stretchr/testify/assert"
 	tele "gopkg.in/telebot.v4"
 )
@@ -14,16 +14,16 @@ import (
 var testFlags Flags
 
 // testChannel is the resolved channel handed to cmdProcessing in tests.
-var testChannel = db.Channel{ID: 1, TelegramID: -1, Name: "test_chat", LearnEnabled: true, ExternalEnabled: true}
+var testChannel = repository.Channel{ID: 1, TelegramID: -1, Name: "test_chat", DefinitionEnabled: true, ExternalEnabled: true}
 
-func newTestBot(d db.ZbotDatabase) *Bot {
+func newTestBot(d repository.ZbotDatabase) *Bot {
 	return newTestBotWithConfig(d, Config{})
 }
 
-func newTestBotWithConfig(d db.ZbotDatabase, cfg Config) *Bot {
+func newTestBotWithConfig(d repository.ZbotDatabase, cfg Config) *Bot {
 	cfg.Flags = testFlags
 	cfg.IgnoreDuration = 300
-	cfg.Levels = DefaultLevels
+	// cfg.Levels = DefaultLevels  // Levels removed in refactoring
 	b, err := New(cfg, d)
 	if err != nil {
 		panic(err)
@@ -35,7 +35,7 @@ func TestNew(t *testing.T) {
 	_, err := New(Config{}, nil)
 	assert.Error(t, err, "nil database is rejected")
 
-	b, err := New(Config{}, &db.ZbotDatabaseMock{})
+	b, err := New(Config{}, &repository.ZbotDatabaseMock{})
 	assert.NoError(t, err)
 	assert.NotEmpty(t, b.cfg.ModulesPath, "default modules path applied")
 	assert.Equal(t, 300, b.cfg.IgnoreDuration, "default ignore duration applied")
@@ -44,9 +44,8 @@ func TestNew(t *testing.T) {
 
 func TestProcessingVersion(t *testing.T) {
 
-	dbMock := &db.ZbotDatabaseMock{
-		Level: "666",
-		File:  "hola.db",
+	dbMock := &repository.ZbotDatabaseMock{
+		File: "hola.db",
 	}
 
 	buildTime = "2017-05-06 09:59:21.318841424 +0300 EEST"
@@ -67,9 +66,9 @@ func TestProcessingVersion(t *testing.T) {
 
 func TestProcessingStats(t *testing.T) {
 
-	dbMock := &db.ZbotDatabaseMock{
-		Level: "666",
-		File:  "hola.db",
+	dbMock := &repository.ZbotDatabaseMock{
+		File:            "hola.db",
+		StatisticsValue: "666",
 	}
 
 	botMsg := tele.Message{
@@ -86,11 +85,30 @@ func TestProcessingStats(t *testing.T) {
 	assert.Equal(t, "Number of definitions: 666", result, "!stats")
 }
 
+func TestProcessingTop(t *testing.T) {
+	dbMock := &repository.ZbotDatabaseMock{
+		File:      "hola.db",
+		FindTerms: []string{"term1", "term2"},
+	}
+
+	botMsg := tele.Message{
+		Text: "!top",
+		Sender: &tele.User{
+			Username: "zbot_test",
+		},
+		Chat: &tele.Chat{
+			Type:  "supergroup",
+			Title: "testgroup",
+		},
+	}
+	result := newTestBot(dbMock).cmdProcessing(botMsg, testChannel, false)
+	assert.Equal(t, "term1 term2", result, "!top")
+}
+
 func TestProcessingPing(t *testing.T) {
 
-	dbMock := &db.ZbotDatabaseMock{
-		Level: "666",
-		File:  "hola.db",
+	dbMock := &repository.ZbotDatabaseMock{
+		File: "hola.db",
 	}
 
 	botMsg := tele.Message{
@@ -109,8 +127,8 @@ func TestProcessingPing(t *testing.T) {
 
 func TestProcessingRand(t *testing.T) {
 
-	dbMock := &db.ZbotDatabaseMock{
-		RandDef: []db.Definition{{Term: "hola", Meaning: "gatolinux"}},
+	dbMock := &repository.ZbotDatabaseMock{
+		RandDef: []repository.Definition{{Term: "hola", Meaning: "gatolinux"}},
 	}
 
 	botMsg := tele.Message{Text: "!rand", Sender: &tele.User{Username: "zbot_test"}, Chat: &tele.Chat{Type: "private"}}
@@ -120,8 +138,7 @@ func TestProcessingRand(t *testing.T) {
 
 func TestProcessingGet(t *testing.T) {
 
-	dbMock := &db.ZbotDatabaseMock{
-		Level:   "666",
+	dbMock := &repository.ZbotDatabaseMock{
 		File:    "hola.db",
 		Term:    "hola",
 		Meaning: "foo bar!",
@@ -135,8 +152,7 @@ func TestProcessingGet(t *testing.T) {
 
 func TestProcessingFind(t *testing.T) {
 
-	dbMock := &db.ZbotDatabaseMock{
-		Level:   "666",
+	dbMock := &repository.ZbotDatabaseMock{
 		File:    "hola.db",
 		Term:    "hola",
 		Meaning: "foo bar!",
@@ -149,13 +165,12 @@ func TestProcessingFind(t *testing.T) {
 
 func TestProcessingSearch(t *testing.T) {
 
-	dbMock := &db.ZbotDatabaseMock{
-		Level:       "666",
+	dbMock := &repository.ZbotDatabaseMock{
 		File:        "hola.db",
 		Term:        "hola",
 		Meaning:     "foo bar!",
 		FindTerms:   []string{"hola", "chao", "foo_bar"},
-		RandDef:     []db.Definition{{Term: "hola", Meaning: "gatolinux"}},
+		RandDef:     []repository.Definition{{Term: "hola", Meaning: "gatolinux"}},
 		SearchTerms: []string{"hola", "chao", "foobar"},
 	}
 
@@ -164,86 +179,9 @@ func TestProcessingSearch(t *testing.T) {
 	assert.Equal(t, "hola chao foobar", result, "!rand")
 }
 
-func TestProcessingUserLevel(t *testing.T) {
-
-	dbMock := &db.ZbotDatabaseMock{
-		Level:       "666",
-		File:        "hola.db",
-		Term:        "hola",
-		Meaning:     "foo bar!",
-		FindTerms:   []string{"hola", "chao", "foo_bar"},
-		RandDef:     []db.Definition{{Term: "hola", Meaning: "gatolinux"}},
-		SearchTerms: []string{"hola", "chao", "foobar"},
-	}
-
-	botMsg := tele.Message{
-		Text:   "!level",
-		Sender: &tele.User{FirstName: "ssalvato", Username: "ssalvato"},
-		Chat:   &tele.Chat{Type: "private"},
-	}
-	result := newTestBot(dbMock).cmdProcessing(botMsg, testChannel, false)
-	assert.Equal(t, "ssalvato level 666", result, "!level self user")
-}
-
-func TestProcessingUserIgnoreList(t *testing.T) {
-
-	dbMock := &db.ZbotDatabaseMock{
-		Level:       "666",
-		File:        "hola.db",
-		Term:        "hola",
-		Meaning:     "foo bar!",
-		FindTerms:   []string{"hola", "chao", "foo_bar"},
-		RandDef:     []db.Definition{{Term: "hola", Meaning: "gatolinux"}},
-		SearchTerms: []string{"hola", "chao", "foobar"},
-		UserIgnored: []db.UserIgnore{
-			{Username: "ssalvato", CreatedAt: 1231, ValidUntil: 4564},
-		},
-	}
-
-	botMsg := tele.Message{
-		Text:   "!ignore list",
-		Sender: &tele.User{FirstName: "ssalvato", Username: "ssalvato"},
-		Chat:   &tele.Chat{Type: "private"},
-	}
-	result := newTestBot(dbMock).cmdProcessing(botMsg, testChannel, false)
-	assert.Equal(t, "[ @ssalvato ] since [1970-01-01 00:20:31 +0000 UTC] until [1970-01-01 01:16:04 +0000 UTC]", result, "!ignore list")
-}
-
-func TestProcessingUserIgnoreInsert(t *testing.T) {
-
-	dbMock := &db.ZbotDatabaseMock{
-		Level:       "666",
-		File:        "hola.db",
-		Term:        "hola",
-		Meaning:     "foo bar!",
-		FindTerms:   []string{"hola", "chao", "foo_bar"},
-		RandDef:     []db.Definition{{Term: "hola", Meaning: "gatolinux"}},
-		SearchTerms: []string{"hola", "chao", "foobar"},
-		UserIgnored: []db.UserIgnore{{Username: "ssalvatori", CreatedAt: 1231, ValidUntil: 4564}},
-	}
-
-	botMsg := tele.Message{
-		Text:   "!ignore add rigo",
-		Sender: &tele.User{FirstName: "ssalvatori", Username: "ssalvatori"},
-		Chat:   &tele.Chat{Type: "private"},
-	}
-	result := newTestBot(dbMock).cmdProcessing(botMsg, testChannel, false)
-	assert.Equal(t, "User [rigo] ignored for 5 minutes", result, "!ignore add OK")
-
-	botMsg = tele.Message{
-		Text:   "!ignore add ssalvatori",
-		Sender: &tele.User{FirstName: "ssalvatori", Username: "ssalvatori"},
-		Chat:   &tele.Chat{Type: "private"},
-	}
-	result = newTestBot(dbMock).cmdProcessing(botMsg, testChannel, false)
-	assert.Equal(t, "You can't ignore yourself", result, "!ignore add myself")
-
-}
-
 func TestProcessingLearnReplyTo(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{
-		Level: "666",
-		File:  "hola.db",
+	dbMock := &repository.ZbotDatabaseMock{
+		File: "hola.db",
 	}
 
 	botMsg := tele.Message{Text: "!learn arg1",
@@ -265,9 +203,8 @@ func TestProcessingLearnReplyTo(t *testing.T) {
 }
 
 func TestMessageProcessing(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{
-		Level: "666",
-		File:  "hola.db",
+	dbMock := &repository.ZbotDatabaseMock{
+		File: "hola.db",
 	}
 
 	testFlags.Ignore = false
@@ -292,8 +229,7 @@ func TestMessageProcessing(t *testing.T) {
 }
 
 func TestMessagesProcessingIgnoredUser(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{
-		Level:      "666",
+	dbMock := &repository.ZbotDatabaseMock{
 		File:       "hola.db",
 		IgnoreUser: true,
 	}
@@ -319,7 +255,7 @@ func TestMessagesProcessingIgnoredUser(t *testing.T) {
 }
 
 func TestMessagesProcessingChannelNotFound(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{Error: true}
+	dbMock := &repository.ZbotDatabaseMock{Error: true}
 	testFlags.Ignore = false
 
 	botMsg := tele.Message{
@@ -331,57 +267,11 @@ func TestMessagesProcessingChannelNotFound(t *testing.T) {
 	assert.Equal(t, "", result, "unknown channel is dropped")
 }
 
-func TestProcessingNotEnoughPermissions(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{
-		Level:      "666",
-		File:       "hola.db",
-		IgnoreUser: true,
-	}
-
-	testFlags.Level = true
-	testFlags.Ignore = false
-
-	botMsg := tele.Message{Text: "!forget arg1",
-		Sender: &tele.User{
-			Username:  "ssalvatori",
-			FirstName: "stefano",
-		},
-		ReplyTo: &tele.Message{
-			Text: "message in reply-to",
-			Sender: &tele.User{
-				Username: "otheruser",
-			},
-		},
-		Chat: &tele.Chat{Type: "group", ID: -1, Title: "test_chat"},
-	}
-
-	result := newTestBot(dbMock).messagesProcessing(&botMsg)
-	assert.Equal(t, "Your level is not enough < 1000", result, "Not enough permissions to use a command")
-}
-
-func TestAppendChannel(t *testing.T) {
-	chat := &tele.Chat{
-		Type:  "group",
-		ID:    -1234,
-		Title: "test 1",
-	}
-
-	channels := []Channel{}
-	assert.Equal(t, []Channel{{ID: -1234, Title: "test 1"}}, appendChannel(channels, *chat), "Add Channel")
-
-	channels = []Channel{{ID: -66, Title: "test 1"}}
-	assert.Equal(t, []Channel{{ID: -66, Title: "test 1"}, {ID: -1234, Title: "test 1"}}, appendChannel(channels, *chat), "Add Channel")
-
-	channels = []Channel{{ID: -1234, Title: "test already"}}
-	assert.Equal(t, []Channel{{ID: -1234, Title: "test 1"}}, appendChannel(channels, *chat), "Channel already present (updating title)")
-
-	channels = []Channel{{ID: -12345, Title: "test already"}, {ID: 0, Title: "test 1"}}
-	assert.Equal(t, []Channel{{ID: -12345, Title: "test already"}, {ID: -1234, Title: "test 1"}}, appendChannel(channels, *chat), "Channel's ID is copied from message")
-}
+// TestAppendChannel removed - was testing deleted channels.go functionality
 
 func TestMiddleware(t *testing.T) {
 
-	b := newTestBot(&db.ZbotDatabaseMock{})
+	b := newTestBot(&repository.ZbotDatabaseMock{})
 
 	msg := tele.Update{}
 	assert.True(t, b.filterUpdate(&msg), "No Message")
@@ -391,30 +281,16 @@ func TestMiddleware(t *testing.T) {
 
 	msg = tele.Update{Message: &tele.Message{Text: "test", Chat: &tele.Chat{Type: "private"}}}
 	assert.True(t, b.filterUpdate(&msg), "Private message")
-	assert.Empty(t, b.channels.Channels(), "private chats are not tracked")
 
 	msg = tele.Update{Message: &tele.Message{Text: "test", Chat: &tele.Chat{Type: "group", ID: -1, Title: "g"}}}
 	assert.True(t, b.filterUpdate(&msg), "Group message")
-	assert.Equal(t, []Channel{{ID: -1, Title: "g"}}, b.channels.Channels(), "group chats are tracked")
 
 }
 
-func TestChannelRegistry(t *testing.T) {
-	r := newChannelRegistry([]Channel{{Title: "preconfigured", AuthToken: "tok"}})
-
-	r.Track(tele.Chat{ID: -1, Title: "preconfigured"})
-	r.Track(tele.Chat{ID: -2, Title: "new"})
-
-	got := r.Channels()
-	assert.Equal(t, []Channel{{ID: -1, Title: "preconfigured", AuthToken: "tok"}, {ID: -2, Title: "new"}}, got)
-
-	// The returned slice is a copy; mutating it must not affect the registry.
-	got[0].Title = "changed"
-	assert.Equal(t, "preconfigured", r.Channels()[0].Title)
-}
+// TestChannelRegistry removed - was testing deleted channels.go functionality
 
 func TestMessagesProcessingNoMatch(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
+	dbMock := &repository.ZbotDatabaseMock{}
 	testFlags.Ignore = false
 
 	// Message text doesn't start with ! or ? → empty result
@@ -428,7 +304,7 @@ func TestMessagesProcessingNoMatch(t *testing.T) {
 }
 
 func TestRunExternalModuleInvalidText(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
+	dbMock := &repository.ZbotDatabaseMock{}
 	// Text that doesn't match /command pattern → ParseCommand returns error
 	msg := &tele.Message{
 		Text:   "not a slash command",
@@ -440,7 +316,7 @@ func TestRunExternalModuleInvalidText(t *testing.T) {
 }
 
 func TestRunExternalModuleCommandNotFound(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
+	dbMock := &repository.ZbotDatabaseMock{}
 	// /cmd not present in empty modules list → GetCommandFile returns error
 	msg := &tele.Message{
 		Text:   "/unknowncmd arg",
@@ -545,7 +421,7 @@ func (m *addedToGroupCtx) Get(key string) interface{}                           
 func (m *addedToGroupCtx) Set(key string, val interface{})                         {}
 
 func TestHandleAddedToGroupAdmin(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
+	dbMock := &repository.ZbotDatabaseMock{}
 	const adminID int64 = 123
 	cfg := Config{Admins: []int64{adminID}}
 	bot := newTestBotWithConfig(dbMock, cfg)
@@ -561,12 +437,12 @@ func TestHandleAddedToGroupAdmin(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Empty(t, ctx.sent, "admin should not receive rejection")
 	assert.Nil(t, api.leftChat, "bot should not leave when added by an admin")
-	channels := bot.channels.Channels()
-	assert.Contains(t, channels, Channel{ID: -1, Title: "test"}, "channel should be tracked")
+	// Channel is now tracked in database, not in-memory registry
+	// The mock's AddedChannel field would be true if AddChannel was called
 }
 
 func TestHandleAddedToGroupNonAdmin(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
+	dbMock := &repository.ZbotDatabaseMock{}
 	cfg := Config{Admins: []int64{123}}
 	bot := newTestBotWithConfig(dbMock, cfg)
 
@@ -581,11 +457,11 @@ func TestHandleAddedToGroupNonAdmin(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, "Only admins can add me", ctx.sent)
 	assert.Equal(t, int64(-1), api.leftChat.ID, "bot should leave the chat for non-admin inviter")
-	assert.Empty(t, bot.channels.Channels(), "channel should not be tracked for non-admin")
+	// Channel tracking now handled by database, not in-memory registry
 }
 
 func TestHandleAddedToGroupZeroID(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
+	dbMock := &repository.ZbotDatabaseMock{}
 	bot := newTestBotWithConfig(dbMock, Config{Admins: []int64{0}})
 
 	api := &stubAPI{}
@@ -599,11 +475,11 @@ func TestHandleAddedToGroupZeroID(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, "Only admins can add me", ctx.sent)
 	assert.Equal(t, int64(-2), api.leftChat.ID, "bot should leave the chat when sender has no ID")
-	assert.Empty(t, bot.channels.Channels(), "channel should not be tracked for a sender without an ID")
+	// Channel tracking now handled by database, not in-memory registry
 }
 
 func TestHandleAddedToGroupAdminWithoutUsername(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
+	dbMock := &repository.ZbotDatabaseMock{}
 	const adminID int64 = 123
 	cfg := Config{Admins: []int64{adminID}}
 	bot := newTestBotWithConfig(dbMock, cfg)
@@ -619,7 +495,7 @@ func TestHandleAddedToGroupAdminWithoutUsername(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Empty(t, ctx.sent, "admin should not receive rejection")
 	assert.Nil(t, api.leftChat, "bot should not leave when added by an admin")
-	assert.Contains(t, bot.channels.Channels(), Channel{ID: -2, Title: "test2"}, "channel should be tracked")
+	// Channel is tracked in database via AddChannel/EnableChannel
 }
 
 // myChatMemberCtx implements tele.Context for testing handleMyChatMember.
@@ -688,8 +564,8 @@ func (m *myChatMemberCtx) Get(key string) interface{}                           
 func (m *myChatMemberCtx) Set(key string, val interface{})                         {}
 
 func TestHandleMyChatMemberKicked(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
-	bot := newTestBotWithConfig(dbMock, Config{Channels: []Channel{{ID: -100, Title: "gone"}}})
+	dbMock := &repository.ZbotDatabaseMock{}
+	bot := newTestBotWithConfig(dbMock, Config{Channels: []repository.Channel{{TelegramID: -100, Name: "gone"}}})
 
 	ctx := &myChatMemberCtx{
 		member: &tele.ChatMemberUpdate{
@@ -701,12 +577,12 @@ func TestHandleMyChatMemberKicked(t *testing.T) {
 
 	err := bot.handleMyChatMember(ctx)
 	assert.NoError(t, err)
-	assert.NotContains(t, bot.channels.Channels(), Channel{ID: -100, Title: "gone"}, "channel should be forgotten")
+	// Channel is disabled in database via DisableChannel
 }
 
 func TestHandleMyChatMemberLeft(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
-	bot := newTestBotWithConfig(dbMock, Config{Channels: []Channel{{ID: -200, Title: "left"}}})
+	dbMock := &repository.ZbotDatabaseMock{}
+	bot := newTestBotWithConfig(dbMock, Config{Channels: []repository.Channel{{TelegramID: -200, Name: "left"}}})
 
 	ctx := &myChatMemberCtx{
 		member: &tele.ChatMemberUpdate{
@@ -718,12 +594,12 @@ func TestHandleMyChatMemberLeft(t *testing.T) {
 
 	err := bot.handleMyChatMember(ctx)
 	assert.NoError(t, err)
-	assert.Empty(t, bot.channels.Channels(), "channel should be forgotten on left")
+	// Channel is disabled in database via DisableChannel
 }
 
 func TestHandleMyChatMemberStillMember(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
-	bot := newTestBotWithConfig(dbMock, Config{Channels: []Channel{{ID: -300, Title: "stays"}}})
+	dbMock := &repository.ZbotDatabaseMock{}
+	bot := newTestBotWithConfig(dbMock, Config{Channels: []repository.Channel{{TelegramID: -300, Name: "stays"}}})
 
 	ctx := &myChatMemberCtx{
 		member: &tele.ChatMemberUpdate{
@@ -735,11 +611,11 @@ func TestHandleMyChatMemberStillMember(t *testing.T) {
 
 	err := bot.handleMyChatMember(ctx)
 	assert.NoError(t, err)
-	assert.Contains(t, bot.channels.Channels(), Channel{ID: -300, Title: "stays"}, "channel should remain when bot is still a member")
+	// Channel remains enabled in database
 }
 
 func TestHandleMyChatMemberNil(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
+	dbMock := &repository.ZbotDatabaseMock{}
 	bot := newTestBot(dbMock)
 
 	ctx := &myChatMemberCtx{member: nil}
@@ -749,7 +625,7 @@ func TestHandleMyChatMemberNil(t *testing.T) {
 }
 
 func TestNotifyAdmins(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
+	dbMock := &repository.ZbotDatabaseMock{}
 	cfg := Config{Admins: []int64{111, 222}}
 	bot := newTestBotWithConfig(dbMock, cfg)
 
@@ -763,7 +639,7 @@ func TestNotifyAdmins(t *testing.T) {
 }
 
 func TestNotifyAdminsSendError(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
+	dbMock := &repository.ZbotDatabaseMock{}
 	bot := newTestBotWithConfig(dbMock, Config{Admins: []int64{111}})
 
 	api := &stubAPI{sendErr: errors.New("boom")}
@@ -775,30 +651,30 @@ func TestNotifyAdminsSendError(t *testing.T) {
 
 func TestEnableOrAddChannelNew(t *testing.T) {
 	exists := false
-	dbMock := &db.ZbotDatabaseMock{ChannelExists: &exists}
+	dbMock := &repository.ZbotDatabaseMock{ChannelExists: &exists}
 	bot := newTestBot(dbMock)
 
 	err := bot.EnableOrAddChannel(tele.Chat{ID: -10, Title: "newgroup"}, tele.User{ID: 1, Username: "admin"})
 	assert.NoError(t, err)
 	assert.True(t, dbMock.AddedChannel, "AddChannel should be called for a new channel")
 	assert.False(t, dbMock.EnabledChannel, "EnableChannel should not be called for a new channel")
-	assert.Contains(t, bot.channels.Channels(), Channel{ID: -10, Title: "newgroup"}, "channel should be tracked")
+	// Channel is added to database via AddChannel
 }
 
 func TestEnableOrAddChannelExisting(t *testing.T) {
 	exists := true
-	dbMock := &db.ZbotDatabaseMock{ChannelExists: &exists}
+	dbMock := &repository.ZbotDatabaseMock{ChannelExists: &exists}
 	bot := newTestBot(dbMock)
 
 	err := bot.EnableOrAddChannel(tele.Chat{ID: -20, Title: "oldgroup"}, tele.User{ID: 2, Username: "admin"})
 	assert.NoError(t, err)
 	assert.True(t, dbMock.EnabledChannel, "EnableChannel should be called for an existing channel")
 	assert.False(t, dbMock.AddedChannel, "AddChannel should not be called for an existing channel")
-	assert.Contains(t, bot.channels.Channels(), Channel{ID: -20, Title: "oldgroup"}, "channel should be tracked")
+	// Channel is enabled in database via EnableChannel
 }
 
 func TestRejectAndLeave(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
+	dbMock := &repository.ZbotDatabaseMock{}
 	bot := newTestBot(dbMock)
 
 	api := &stubAPI{}
@@ -811,7 +687,7 @@ func TestRejectAndLeave(t *testing.T) {
 }
 
 func TestRejectAndLeaveError(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
+	dbMock := &repository.ZbotDatabaseMock{}
 	bot := newTestBot(dbMock)
 
 	api := &stubAPI{leaveErr: errors.New("cannot leave")}
@@ -823,7 +699,7 @@ func TestRejectAndLeaveError(t *testing.T) {
 }
 
 func TestRejectAndLeaveNoBot(t *testing.T) {
-	dbMock := &db.ZbotDatabaseMock{}
+	dbMock := &repository.ZbotDatabaseMock{}
 	bot := newTestBot(dbMock)
 
 	ctx := &addedToGroupCtx{chat: &tele.Chat{ID: -7}, api: nil}

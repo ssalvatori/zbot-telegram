@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/ssalvatori/zbot-telegram/db"
+	"github.com/ssalvatori/zbot-telegram/repository"
 	"github.com/ssalvatori/zbot-telegram/zbot"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,7 +28,6 @@ func TestConfigFromFile(t *testing.T) {
 	assert.Equal(t, "<TELEGRAM_TOKEN>", cfg.Token, "API TOKEN")
 	assert.Equal(t, 300, cfg.IgnoreDuration, "IgnoreDuration")
 	assert.Equal(t, true, cfg.Flags.Ignore, "Ignore Flags")
-	assert.Equal(t, false, cfg.Flags.Level, "Level Flags")
 }
 
 func TestSetUpConfigurationNotFound(t *testing.T) {
@@ -46,7 +45,7 @@ func TestSetUpNoDatabaseEngine(t *testing.T) {
 	_ = f.Close()
 
 	bot, err := setup(f.Name())
-	assert.ErrorIs(t, err, db.ErrNoEngine)
+	assert.ErrorIs(t, err, repository.ErrNoEngine)
 	assert.Nil(t, bot)
 }
 

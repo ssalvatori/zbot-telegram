@@ -40,8 +40,8 @@ func TestRunCommand(t *testing.T) {
 		LookPathCommand = exec.LookPath
 	}()
 
-	out := externalCommand.RunCommand("external_module", "ssalvatori", "100")
-	assert.Equal(t, "external_module ssalvatori 100\n", out, "Run Command")
+	out := externalCommand.RunCommand("external_module", "ssalvatori")
+	assert.Equal(t, "external_module ssalvatori\n", out, "Run Command")
 }
 
 func TestHelperProcess(t *testing.T) {
@@ -70,8 +70,6 @@ func TestHelperProcess(t *testing.T) {
 }
 
 func TestExternalCommandOK(t *testing.T) {
-	userTest.Level = 100
-
 	LookPathCommand = fakeLookPathCommand
 	ExecCommand = fakeExecCommand
 
@@ -81,7 +79,7 @@ func TestExternalCommandOK(t *testing.T) {
 	}()
 
 	result, _ := externalCommand.ProcessText("!external_module arg1 arg2 arg3", userTest, 0, "testchat", false, false)
-	assert.Equal(t, "/home/ssalvatori/module/external_module ssalvatori 100 testchat arg1 arg2 arg3\n", result, "external")
+	assert.Equal(t, "/home/ssalvatori/module/external_module ssalvatori testchat arg1 arg2 arg3\n", result, "external")
 
 	_, err := externalCommand.ProcessText("!mock-error arg1 arg2", userTest, 0, "testchat", false, false)
 	// assert.Equal(t, "Internal error", err.Error(), "external mock")
@@ -113,8 +111,6 @@ func TestRunCommandError(t *testing.T) {
 }
 
 func TestExternalCommandInject(t *testing.T) {
-	userTest.Level = 100
-
 	result, _ := externalCommand.ProcessText("!../../test arg1 arg2 arg3", userTest, 0, "testchat", false, false)
 
 	assert.Equal(t, "", result, "external commmand inject")

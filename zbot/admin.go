@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"slices"
 
-	"github.com/ssalvatori/zbot-telegram/user"
+	"github.com/ssalvatori/zbot-telegram/repository"
 	zbotMiddleware "github.com/ssalvatori/zbot-telegram/zbot/middleware"
 	tele "gopkg.in/telebot.v4"
 )
@@ -36,7 +36,7 @@ func (b *Bot) setupAdministrators(tb *tele.Bot) []Admin {
 			slog.Error("get chat info error", "err", err, "admin_id", adminID)
 			continue
 		}
-		slog.Debug("Retrieved admin chat info", "admin_id", adminID, "chat", chat)
+		slog.Debug("Retrieved admin chat info", "admin_id", adminID, "chat_username", chat.Username)
 		if _, err := tb.Send(chat, fmt.Sprintf("Hey %s, I'm online now", chat.Username)); err != nil {
 			slog.Error("send admin online notification error", "err", err, "admin_id", adminID)
 		}
@@ -64,11 +64,10 @@ func (b *Bot) registerAdminCommands(tb *tele.Bot) {
 
 			tb.Handle(cmd.CmdString, func(c tele.Context) error {
 				//TODO: Run the Command.ProcessText
-				admin := user.BuildUser(c.Sender(), b.db)
-				chatID := int(c.Chat().ID)
+				admin := repository.NewUser(c.Sender())
 				chatName := ""
 
-				msg, err := cmd.ProcessCommand(c.Text(), admin, chatID, chatName, true)
+				msg, err := cmd.ProcessCommand(c.Text(), admin, 0, chatName, true)
 				if err != nil {
 					slog.Error("Error processing admin command", "err", err)
 					return nil
