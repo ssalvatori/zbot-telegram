@@ -13,6 +13,8 @@ import (
 const FindHelpMessage = "!find <text> - find _terms_ whose meaning contains <text>."
 const FindDescription = "Find terms whose meaning contains the specified text."
 
+var findPattern = regexp.MustCompile(`^!find\s(\S*)`)
+
 // FindCommand definition
 type FindCommand struct {
 	Db          repository.DefinitionRepository
@@ -32,13 +34,11 @@ func (handler *FindCommand) ProcessText(text string, user repository.User, chann
 		return "", command.ErrNextCommand
 	}
 
-	commandPattern := regexp.MustCompile(`^!find\s(\S*)`)
-
-	if commandPattern.MatchString(text) {
+	if findPattern.MatchString(text) {
 		if command.CheckLearnCommandOnChannel(channelName) {
 			return "", command.ErrLearnDisabledChannel
 		}
-		term := commandPattern.FindStringSubmatch(text)
+		term := findPattern.FindStringSubmatch(text)
 		results, err := handler.Db.Find(term[1], channelID, findLimit)
 		if err != nil {
 			if errors.Is(err, repository.ErrNotFound) {

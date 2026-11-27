@@ -22,6 +22,8 @@ func (handler *LastCommand) ShowDescription() string        { return LastDescrip
 
 const LastHelpMessage = "!last - get the last learned term"
 const LastDescription = "Get the last learned term."
+
+var lastPattern = regexp.MustCompile(`^!last$`)
 const defaultLastItems = 10
 
 // SetDb set db connection if the module need it
@@ -34,9 +36,7 @@ func (handler *LastCommand) ProcessText(text string, user repository.User, chann
 		return "", command.ErrNextCommand
 	}
 
-	commandPattern := regexp.MustCompile(`^!last$`)
-
-	if commandPattern.MatchString(text) {
+	if lastPattern.MatchString(text) {
 		if command.CheckLearnCommandOnChannel(channelName) {
 			return "", command.ErrLearnDisabledChannel
 		}

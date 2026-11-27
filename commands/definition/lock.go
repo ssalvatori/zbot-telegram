@@ -13,6 +13,8 @@ import (
 const LockHelpMessage = "!lock <term> - lock a <term> to prevent modifications"
 const LockDescription = "Lock a term to prevent modifications."
 
+var lockPattern = regexp.MustCompile(`^!lock\s(\S*)$`)
+
 // LockCommand definition
 type LockCommand struct {
 	Db          repository.DefinitionRepository
@@ -30,13 +32,11 @@ func (handler *LockCommand) ProcessText(text string, user repository.User, chann
 		return "", command.ErrNextCommand
 	}
 
-	commandPattern := regexp.MustCompile(`^!lock\s(\S*)$`)
-
-	if commandPattern.MatchString(text) {
+	if lockPattern.MatchString(text) {
 		if command.CheckLearnCommandOnChannel(channelName) {
 			return "", command.ErrLearnDisabledChannel
 		}
-		term := commandPattern.FindStringSubmatch(text)
+		term := lockPattern.FindStringSubmatch(text)
 		def := repository.Definition{
 			Author:    user.Username,
 			Term:      term[1],

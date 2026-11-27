@@ -15,6 +15,8 @@ import (
 const GetHelpMessage = "!get <term> - get a <term>'s meaning"
 const GetDescription = "Get the meaning of a term."
 
+var getPattern = regexp.MustCompile(`^\?\s(\S*)`)
+
 // GetCommand definition
 type GetCommand struct {
 	Db          repository.DefinitionRepository
@@ -32,14 +34,13 @@ func (handler *GetCommand) ProcessText(text string, user repository.User, channe
 		return "", command.ErrNextCommand
 	}
 
-	commandPattern := regexp.MustCompile(`^\?\s(\S*)`)
 	var result string
 
-	if commandPattern.MatchString(text) {
+	if getPattern.MatchString(text) {
 		if command.CheckLearnCommandOnChannel(channelName) {
 			return "", command.ErrLearnDisabledChannel
 		}
-		term := commandPattern.FindStringSubmatch(text)
+		term := getPattern.FindStringSubmatch(text)
 		definition, err := handler.Db.Get(strings.ToLower(term[1]), channelID)
 		if err != nil {
 			if errors.Is(err, repository.ErrNotFound) {

@@ -13,6 +13,8 @@ import (
 const LearnHelpMessage = "!learn <term> <meaning> - learn a <term> with <meaning>; duplicate terms receive a numeric suffix"
 const LearnDescription = "Learn a new term with its meaning."
 
+var learnPattern = regexp.MustCompile(`(?s)^!learn\s(\S*)\s(.*)`)
+
 // LearnCommand defintion
 type LearnCommand struct {
 	Db repository.DefinitionRepository
@@ -29,14 +31,12 @@ func (handler *LearnCommand) ProcessText(text string, user repository.User, chan
 		return "", command.ErrNextCommand
 	}
 
-	commandPattern := regexp.MustCompile(`(?s)^!learn\s(\S*)\s(.*)`)
-
-	if commandPattern.MatchString(text) {
+	if learnPattern.MatchString(text) {
 		// nowDate := time.Now().Format("2006-01-02")
 		if command.CheckLearnCommandOnChannel(channelName) {
 			return "", command.ErrLearnDisabledChannel
 		}
-		term := commandPattern.FindStringSubmatch(text)
+		term := learnPattern.FindStringSubmatch(text)
 		def := repository.Definition{
 			Term:    term[1],
 			Meaning: term[2],

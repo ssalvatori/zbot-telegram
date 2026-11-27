@@ -13,6 +13,8 @@ import (
 const AppendHelpMessage = "!append <term> <meaning> - append a <meaning> to a <term>."
 const AppendDescription = "Append a meaning to a term."
 
+var appendPattern = regexp.MustCompile(`(?s)^!append\s(\S*)\s(.*)`)
+
 // AppendCommand definition
 type AppendCommand struct {
 	Db          repository.DefinitionRepository
@@ -30,13 +32,11 @@ func (handler *AppendCommand) ProcessText(text string, user repository.User, cha
 		return "", command.ErrNextCommand
 	}
 
-	commandPattern := regexp.MustCompile(`(?s)^!append\s(\S*)\s(.*)`)
-
-	if commandPattern.MatchString(text) {
+	if appendPattern.MatchString(text) {
 		if command.CheckLearnCommandOnChannel(channelName) {
 			return "", command.ErrLearnDisabledChannel
 		}
-		term := commandPattern.FindStringSubmatch(text)
+		term := appendPattern.FindStringSubmatch(text)
 		def := repository.Definition{
 			Term:      term[1],
 			Meaning:   term[2],

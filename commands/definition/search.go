@@ -15,6 +15,8 @@ import (
 const SearchHelpMessage = "!search <term> - search for similar <term>"
 const SearchDescription = "Search for similar terms in the database"
 
+var searchPattern = regexp.MustCompile(`^!search\s(\S*)`)
+
 // SearchCommand definition
 type SearchCommand struct {
 	Db          repository.DefinitionRepository
@@ -34,13 +36,11 @@ func (handler *SearchCommand) ProcessText(text string, user repository.User, cha
 		return "", command.ErrNextCommand
 	}
 
-	commandPattern := regexp.MustCompile(`^!search\s(\S*)`)
-
-	if commandPattern.MatchString(text) {
+	if searchPattern.MatchString(text) {
 		if command.CheckLearnCommandOnChannel(channelName) {
 			return "", command.ErrLearnDisabledChannel
 		}
-		term := commandPattern.FindStringSubmatch(text)
+		term := searchPattern.FindStringSubmatch(text)
 		results, err := handler.Db.Search(term[1], channelID, findSearch)
 		if err != nil {
 			if errors.Is(err, repository.ErrNotFound) {

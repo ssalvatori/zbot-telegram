@@ -17,6 +17,8 @@ const RandHelpMessage = "!rand <limit> <limit> - get a random term, with an opti
 const RandDescription = "Get a random term from the database"
 const randMax = 20
 
+var randPattern = regexp.MustCompile(`^!rand(\s+(\d+))?$`)
+
 // RandCommand definition
 type RandCommand struct {
 	Db          repository.DefinitionRepository
@@ -34,13 +36,11 @@ func (handler *RandCommand) ProcessText(text string, user repository.User, chann
 		return "", command.ErrNextCommand
 	}
 
-	commandPattern := regexp.MustCompile(`^!rand(\s+(\d+))?$`)
-
-	if commandPattern.MatchString(text) {
+	if randPattern.MatchString(text) {
 		if command.CheckLearnCommandOnChannel(channelName) {
 			return "", command.ErrLearnDisabledChannel
 		}
-		term := commandPattern.FindStringSubmatch(text)
+		term := randPattern.FindStringSubmatch(text)
 		limit := 1
 		var err error
 

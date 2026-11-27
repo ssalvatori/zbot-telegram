@@ -13,6 +13,8 @@ import (
 const StatsHelpMessage = "!stats - get the total number of terms"
 const StatsDescription = "Get the total number of terms"
 
+var statsPattern = regexp.MustCompile(`^!stats$`)
+
 // StatsCommand definition
 type StatsCommand struct {
 	Db          repository.DefinitionRepository
@@ -30,9 +32,7 @@ func (handler *StatsCommand) ProcessText(text string, user repository.User, chan
 		return "", command.ErrNextCommand
 	}
 
-	commandPattern := regexp.MustCompile(`^!stats$`)
-
-	if commandPattern.MatchString(text) {
+	if statsPattern.MatchString(text) {
 		if command.CheckLearnCommandOnChannel(channelName) {
 			return "", command.ErrLearnDisabledChannel
 		}

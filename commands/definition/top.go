@@ -17,6 +17,8 @@ const TopHelpMessage = "!top <limit> - get the top terms by hits"
 const TopDescription = "Get the top terms by hits"
 const topMax = 20
 
+var topPattern = regexp.MustCompile(`^!top(\s+(\d+))?$`)
+
 // TopCommand definition
 type TopCommand struct {
 	Db repository.DefinitionRepository
@@ -38,13 +40,11 @@ func (handler *TopCommand) ProcessText(text string, user repository.User, channe
 		return "", command.ErrNextCommand
 	}
 
-	commandPattern := regexp.MustCompile(`^!top(\s+(\d+))?$`)
-
-	if commandPattern.MatchString(text) {
+	if topPattern.MatchString(text) {
 		if command.CheckLearnCommandOnChannel(channelName) {
 			return "", command.ErrLearnDisabledChannel
 		}
-		term := commandPattern.FindStringSubmatch(text)
+		term := topPattern.FindStringSubmatch(text)
 		limit := topMax
 		var err error
 

@@ -13,6 +13,8 @@ import (
 const ForgetHelpMessage = "!forget <term> - delete a <term> from the dictionary (only bot administrators)"
 const ForgetDescription = "Delete a term from the dictionary."
 
+var forgetPattern = regexp.MustCompile(`^!forget\s(\S*)$`)
+
 // ForgetCommand definition
 type ForgetCommand struct {
 	Db          repository.DefinitionRepository
@@ -30,14 +32,12 @@ func (handler *ForgetCommand) ProcessText(text string, user repository.User, cha
 		return "", command.ErrNextCommand
 	}
 
-	commandPattern := regexp.MustCompile(`^!forget\s(\S*)$`)
-
-	if commandPattern.MatchString(text) {
+	if forgetPattern.MatchString(text) {
 		// TODO: restrict !forget so it can only be triggered by bot administrators.
 		if command.CheckLearnCommandOnChannel(channelName) {
 			return "", command.ErrLearnDisabledChannel
 		}
-		term := commandPattern.FindStringSubmatch(text)
+		term := forgetPattern.FindStringSubmatch(text)
 		def := repository.Definition{
 			Term:      term[1],
 			ChannelID: channelID,

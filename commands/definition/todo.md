@@ -48,11 +48,10 @@ logs"). The admin path (`zbot/admin.go`) already only logs errors and sends noth
   the error is `command.ErrNextCommand` (e.g. `last_test.go:50-51`,
   `stats_test.go:41-42`, `lock_test.go:40-41`). Use `assert.Equal(t, command.ErrNextCommand, err)`.
 
-## 5. Regex compiled on every call (performance)
+## 5. ~~Regex compiled on every call (performance)~~ ✅ Done
 
-Every `ProcessText` calls `regexp.MustCompile(...)` inside the method body, so the
-pattern is recompiled for every incoming message. Hoist them to package-level
-`var` (like `findLimit` already is), e.g. `var appendPattern = regexp.MustCompile(...)`.
+All 12 commands now use package-level `var <command>Pattern = regexp.MustCompile(...)`
+instead of compiling inside `ProcessText`.
 
 ## 6. Regex pattern inconsistencies
 

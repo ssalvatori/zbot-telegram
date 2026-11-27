@@ -15,6 +15,8 @@ import (
 const WhoHelpMessage = "!who <term> - get information about a term"
 const WhoDescription = "Get information about a term"
 
+var whoPattern = regexp.MustCompile(`^!who\s(\S*)$`)
+
 // WhoCommand definition
 type WhoCommand struct {
 	Db          repository.DefinitionRepository
@@ -37,14 +39,12 @@ func (handler *WhoCommand) ProcessText(text string, user repository.User, channe
 		return "", command.ErrNextCommand
 	}
 
-	commandPattern := regexp.MustCompile(`^!who\s(\S*)$`)
-
-	if commandPattern.MatchString(text) {
+	if whoPattern.MatchString(text) {
 		if command.CheckLearnCommandOnChannel(channelName) {
 			return "", command.ErrLearnDisabledChannel
 		}
 
-		term := commandPattern.FindStringSubmatch(text)
+		term := whoPattern.FindStringSubmatch(text)
 		item := repository.Definition{
 			Term: term[1],
 		}
