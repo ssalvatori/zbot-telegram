@@ -84,7 +84,7 @@ func TestDatabaseForget(t *testing.T) {
 
 	const chID uint = 1
 
-	t.Run("soft-deletes term, records deleted_by, and allows re-learning same term", func(t *testing.T) {
+	t.Run("soft-deletes term, records deleted_by, and suffixes re-learning", func(t *testing.T) {
 		term, err := db.Set(repository.Definition{Term: "foo", Meaning: "first", ChannelID: chID})
 		require.NoError(t, err)
 		assert.Equal(t, "foo", term)
@@ -106,10 +106,26 @@ func TestDatabaseForget(t *testing.T) {
 		assert.True(t, softDeleted.DeletedAt.Valid)
 		assert.Equal(t, "alice", softDeleted.DeletedBy.String)
 
-		// Partial unique index allows re-learning the exact same term without suffix.
-		relearned, err := db.Set(repository.Definition{Term: "foo", Meaning: "second", ChannelID: chID})
+		// Re-learning starts at foo1 and increments instead of reusing forgotten foo.
+		firstRelearned, err := db.Set(repository.Definition{Term: "foo", Meaning: "second", ChannelID: chID})
 		require.NoError(t, err)
-		assert.Equal(t, "foo", relearned)
+		assert.Equal(t, "foo1", firstRelearned)
+
+		secondRelearned, err := db.Set(repository.Definition{Term: "foo", Meaning: "third", ChannelID: chID})
+		require.NoError(t, err)
+		assert.Equal(t, "foo2", secondRelearned)
+
+		// The exact forgotten term remains unavailable, while the new suffix works.
+		_, err = db.Get("foo", chID)
+		assert.ErrorIs(t, err, repository.ErrNotFound)
+		got, err := db.Get("foo1", chID)
+		require.NoError(t, err)
+		assert.Equal(t, "second", got.Meaning)
+
+		// The same exact term remains available in other channels.
+		otherChannelTerm, err := db.Set(repository.Definition{Term: "foo", Meaning: "other channel", ChannelID: chID + 1})
+		require.NoError(t, err)
+		assert.Equal(t, "foo", otherChannelTerm)
 	})
 
 	t.Run("returns ErrNotFound for missing term", func(t *testing.T) {
@@ -129,6 +145,34 @@ func TestDatabaseForget(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "keep me", got.Meaning)
 	})
+}
+
+func TestDatabaseSetSkipsForgottenSuffixes(t *testing.T) {
+	db := NewDatabase(":memory:")
+	if err := db.Init(); err != nil {
+		t.Fatalf("Init() error = %v, want nil", err)
+	}
+	defer db.Close()
+
+	const chID uint = 1
+	set := func(definition repository.Definition) string {
+		t.Helper()
+		term, err := db.Set(definition)
+		if err != nil {
+			t.Fatalf("Set(%q) error = %v, want nil", definition.Term, err)
+		}
+		return term
+	}
+
+	set(repository.Definition{Term: "foo", Meaning: "first", ChannelID: chID})
+	set(repository.Definition{Term: "foo1", Meaning: "forgotten suffix", ChannelID: chID})
+	if err := db.Forget(repository.Definition{Term: "foo1", ChannelID: chID}); err != nil {
+		t.Fatalf("Forget(%q) error = %v, want nil", "foo1", err)
+	}
+
+	if got := set(repository.Definition{Term: "foo", Meaning: "second", ChannelID: chID}); got != "foo2" {
+		t.Errorf("Set(%q) = %q, want %q", "foo", got, "foo2")
+	}
 }
 
 func TestDatabaseFindAndSearchPropagateDBErrors(t *testing.T) {

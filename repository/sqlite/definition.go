@@ -141,7 +141,16 @@ func (r *DefinitionRepository) Set(definition repository.Definition) (string, er
 			term = fmt.Sprintf("%s%d", definition.Term, attempt)
 		}
 
-		err := r._set(term, definition)
+		forgotten, err := r.forgottenTermExists(term, definition.ChannelID)
+		if err != nil {
+			return "", fmt.Errorf("check forgotten definition %q: %w", term, err)
+		}
+		if forgotten {
+			slog.Debug("forgotten term, trying next suffix", "term", term)
+			continue
+		}
+
+		err = r._set(term, definition)
 		if err != nil {
 			if errors.Is(err, gorm.ErrDuplicatedKey) {
 				slog.Debug("term already exists, trying next suffix", "term", term)
@@ -152,6 +161,17 @@ func (r *DefinitionRepository) Set(definition repository.Definition) (string, er
 		return term, nil
 	}
 	return "", fmt.Errorf("%w: %q after %d attempts", repository.ErrTermCollisionLimit, definition.Term, maxSetAttempts)
+}
+
+// forgottenTermExists reports whether a soft-deleted term exists in the channel.
+func (r *DefinitionRepository) forgottenTermExists(term string, channelID uint) (bool, error) {
+	var count int64
+	err := r.db.Unscoped().Model(&repository.Definition{}).
+		Where("term = ? COLLATE NOCASE", term).
+		Where("channel_id = ?", channelID).
+		Where("deleted_at IS NOT NULL").
+		Count(&count).Error
+	return count > 0, err
 }
 
 // _set create a new definition
@@ -204,7 +224,7 @@ func (r *DefinitionRepository) Lock(item repository.Definition) error {
 	return fmt.Errorf("%w: already locked by %q", repository.ErrLocked, definition.LockedBy.String)
 }
 
-// Forget hard-deletes a definition if it exists and is not locked.
+// Forget soft-deletes a definition if it exists and is not locked.
 func (r *DefinitionRepository) Forget(item repository.Definition) error {
 	definition, err := r.Get(item.Term, item.ChannelID)
 	if err != nil {
