@@ -146,8 +146,8 @@ func (b *Bot) buildLearnCommands() *command.CommandsList {
 	cl.Chain("top", &commandDefinition.TopCommand{Db: d})
 	cl.Chain("learn", &commandDefinition.LearnCommand{Db: d})
 	cl.Chain("append", &commandDefinition.AppendCommand{Db: d})
-	cl.Chain("forget", &commandDefinition.ForgetCommand{Db: d})
-	cl.Chain("lock", &commandDefinition.LockCommand{Db: d})
+	cl.Chain("forget", &commandDefinition.ForgetCommand{Db: d, IsAdmin: b.IsAdmin})
+	cl.Chain("lock", &commandDefinition.LockCommand{Db: d, IsAdmin: b.IsAdmin})
 
 	return cl
 }

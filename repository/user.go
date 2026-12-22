@@ -9,6 +9,7 @@ import (
 
 // User identifies a Telegram user for command processing.
 type User struct {
+	ID       int64
 	Username string
 	Ident    string
 	Host     string
@@ -20,6 +21,7 @@ func NewUser(sender *tele.User) User {
 	if sender == nil {
 		return user
 	}
+	user.ID = sender.ID
 	user.Ident = strings.ToLower(sender.FirstName)
 
 	if sender.Username != "" {

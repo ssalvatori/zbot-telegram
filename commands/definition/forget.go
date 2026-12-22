@@ -19,6 +19,7 @@ var forgetPattern = regexp.MustCompile(`^!forget\s(\S*)$`)
 type ForgetCommand struct {
 	Db          repository.DefinitionRepository
 	HelpMessage string
+	IsAdmin     func(userID int64) bool
 }
 
 // ShowHelp returns the help message for the command.
@@ -33,7 +34,9 @@ func (handler *ForgetCommand) ProcessText(text string, user repository.User, cha
 	}
 
 	if forgetPattern.MatchString(text) {
-		// TODO: restrict !forget so it can only be triggered by bot administrators.
+		if handler.IsAdmin == nil || !handler.IsAdmin(user.ID) {
+			return "You are not an administrator", nil
+		}
 		if err := channelGuard(channelName); err != nil {
 			return "", err
 		}

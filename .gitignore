@@ -31,7 +31,8 @@ coverage.sh
 zbot-telegram
 *.db
 *.db-shm
-*.db-wa
+*.db-wal
+__debug_*
 /venv
 zbot_dev.conf
 plex.py

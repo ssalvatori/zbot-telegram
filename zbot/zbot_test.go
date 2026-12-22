@@ -227,6 +227,62 @@ func TestMessageProcessing(t *testing.T) {
 	assert.Equal(t, "[arg1] - [otheruser message in reply-to]", result, "!learn with replayto")
 }
 
+func TestCmdProcessingForgetRequiresGlobalAdmin(t *testing.T) {
+	const adminID int64 = 42
+
+	tests := []struct {
+		name     string
+		senderID int64
+		want     string
+	}{
+		{name: "global admin", senderID: adminID, want: "[foo] deleted"},
+		{name: "non-admin", senderID: 7, want: "You are not an administrator"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			bot := newTestBotWithConfig(&repository.ZbotDatabaseMock{}, Config{Admins: []int64{adminID}})
+			msg := tele.Message{
+				Text:   "!forget foo",
+				Sender: &tele.User{ID: tt.senderID, Username: "user"},
+			}
+
+			got := bot.cmdProcessing(msg, testChannel, false)
+			if got != tt.want {
+				t.Errorf("cmdProcessing(%q) for sender ID %d = %q, want %q", msg.Text, tt.senderID, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCmdProcessingLockRequiresGlobalAdmin(t *testing.T) {
+	const adminID int64 = 42
+
+	tests := []struct {
+		name     string
+		senderID int64
+		want     string
+	}{
+		{name: "global admin", senderID: adminID, want: "[foo] locked"},
+		{name: "non-admin", senderID: 7, want: "You are not an administrator"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			bot := newTestBotWithConfig(&repository.ZbotDatabaseMock{}, Config{Admins: []int64{adminID}})
+			msg := tele.Message{
+				Text:   "!lock foo",
+				Sender: &tele.User{ID: tt.senderID, Username: "user"},
+			}
+
+			got := bot.cmdProcessing(msg, testChannel, false)
+			if got != tt.want {
+				t.Errorf("cmdProcessing(%q) for sender ID %d = %q, want %q", msg.Text, tt.senderID, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestMessagesProcessingIgnoredUser(t *testing.T) {
 	dbMock := &repository.ZbotDatabaseMock{
 		File:       "hola.db",

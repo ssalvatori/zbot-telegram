@@ -19,6 +19,7 @@ var lockPattern = regexp.MustCompile(`^!lock\s(\S*)$`)
 type LockCommand struct {
 	Db          repository.DefinitionRepository
 	HelpMessage string
+	IsAdmin     func(userID int64) bool
 }
 
 // ShowHelp returns the help message for the command.
@@ -33,6 +34,9 @@ func (handler *LockCommand) ProcessText(text string, user repository.User, chann
 	}
 
 	if lockPattern.MatchString(text) {
+		if handler.IsAdmin == nil || !handler.IsAdmin(user.ID) {
+			return "You are not an administrator", nil
+		}
 		if err := channelGuard(channelName); err != nil {
 			return "", err
 		}
