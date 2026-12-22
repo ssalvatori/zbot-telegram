@@ -32,13 +32,13 @@ func (handler *SearchCommand) ShowDescription() string        { return SearchDes
 // ProcessText Run module
 func (handler *SearchCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 
-	if private {
-		return "", command.ErrNextCommand
+	if err := privateGuard(private); err != nil {
+		return "", err
 	}
 
 	if searchPattern.MatchString(text) {
-		if command.CheckLearnCommandOnChannel(channelName) {
-			return "", command.ErrLearnDisabledChannel
+		if err := channelGuard(channelName); err != nil {
+			return "", err
 		}
 		term := searchPattern.FindStringSubmatch(text)
 		results, err := handler.Db.Search(term[1], channelID, findSearch)

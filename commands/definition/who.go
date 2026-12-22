@@ -35,13 +35,13 @@ func (handler *WhoCommand) ShowDescription() string        { return WhoDescripti
 // ProcessText run command
 func (handler *WhoCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 
-	if private {
-		return "", command.ErrNextCommand
+	if err := privateGuard(private); err != nil {
+		return "", err
 	}
 
 	if whoPattern.MatchString(text) {
-		if command.CheckLearnCommandOnChannel(channelName) {
-			return "", command.ErrLearnDisabledChannel
+		if err := channelGuard(channelName); err != nil {
+			return "", err
 		}
 
 		term := whoPattern.FindStringSubmatch(text)
@@ -55,15 +55,6 @@ func (handler *WhoCommand) ProcessText(text string, user repository.User, channe
 			}
 			slog.Error("who get error", "err", err)
 			return "", command.ErrInternalError
-		}
-
-		err = handler.Db.IncreaseHits(Item.ID)
-		if err != nil {
-			slog.Error("who increase hits error", "err", err)
-			return "", command.ErrInternalError
-			// if !errors.Is(err, db.ErrInternalError) {
-			// 	return "Internal Error, check logs", nil
-			// }
 		}
 
 		return fmt.Sprintf("[%s] by [%s] on [%v] hits [%d]", Item.Term, Item.Author, utils.ConvertToDateToUTC(Item.UpdatedAt), Item.Hits), nil

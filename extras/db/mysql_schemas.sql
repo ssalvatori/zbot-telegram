@@ -1,7 +1,6 @@
 CREATE TABLE `users` (
   `id` int(3) NOT NULL AUTO_INCREMENT,
   `username` varchar(200) NOT NULL,
-  `level` int(1) NOT NULL DEFAULT '10',
   `chat` varchar(200) NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `username` (`username`,`chat`)

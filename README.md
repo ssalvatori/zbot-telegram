@@ -80,7 +80,6 @@ Bot administrators are listed under `zbot.admins` in the configuration. They can
 
 - Add the bot to Telegram channels. #TODO
 - Read log lines using the private `/logs` command. #TODO
-- Grant or revoke user levels in a channel. #TODO
 - Enable or disable learning and external modules in a channel. #TODO
 
 ## Channels
@@ -149,7 +148,7 @@ The learning module stores terms and their meanings in the database and retrieve
 
 Private messages from users who are not bot administrators are not allowed. The bot responds to those users with a message explaining that private messages are not allowed.
 
-Bot administrators can use private messages to manage channel levels and modules:
+Bot administrators can use private messages to manage channel learning and external modules:
 
 - `/configuraiton learn <enable|disable> <channel>` enable or disabble learn capabilities for a given channel
 - `/configuration external <enable|disable> <channel>` enable or disable external modules for a given channel
@@ -165,8 +164,7 @@ Module arguments are passed as follows:
 
 - `$1`: username of the user who executed the command
 - `$2`: channel name where the command was executed
-- `$3`: user's level in the channel
-- `$4` through `$n`: arguments passed to the command
+- `$3`: arguments passed to the command
 
 ## Development
 

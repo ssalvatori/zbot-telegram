@@ -12,7 +12,6 @@ type User struct {
 	Username string
 	Ident    string
 	Host     string
-	Level    int
 }
 
 // NewUser builds a user from a Telegram sender. A nil sender returns a zero-value User.

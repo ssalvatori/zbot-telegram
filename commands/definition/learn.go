@@ -27,14 +27,14 @@ func (handler *LearnCommand) ShowDescription() string        { return LearnDescr
 // ProcessText Run module
 func (handler *LearnCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 
-	if private {
-		return "", command.ErrNextCommand
+	if err := privateGuard(private); err != nil {
+		return "", err
 	}
 
 	if learnPattern.MatchString(text) {
 		// nowDate := time.Now().Format("2006-01-02")
-		if command.CheckLearnCommandOnChannel(channelName) {
-			return "", command.ErrLearnDisabledChannel
+		if err := channelGuard(channelName); err != nil {
+			return "", err
 		}
 		term := learnPattern.FindStringSubmatch(text)
 		def := repository.Definition{

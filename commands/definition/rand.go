@@ -32,13 +32,13 @@ func (handler *RandCommand) ShowDescription() string        { return RandDescrip
 // ProcessText run command
 func (handler *RandCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 
-	if private {
-		return "", command.ErrNextCommand
+	if err := privateGuard(private); err != nil {
+		return "", err
 	}
 
 	if randPattern.MatchString(text) {
-		if command.CheckLearnCommandOnChannel(channelName) {
-			return "", command.ErrLearnDisabledChannel
+		if err := channelGuard(channelName); err != nil {
+			return "", err
 		}
 		term := randPattern.FindStringSubmatch(text)
 		limit := 1

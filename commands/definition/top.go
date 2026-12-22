@@ -36,13 +36,13 @@ func (handler *TopCommand) ShowDescription() string        { return TopDescripti
 // ProcessText run command
 func (handler *TopCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 
-	if private {
-		return "", command.ErrNextCommand
+	if err := privateGuard(private); err != nil {
+		return "", err
 	}
 
 	if topPattern.MatchString(text) {
-		if command.CheckLearnCommandOnChannel(channelName) {
-			return "", command.ErrLearnDisabledChannel
+		if err := channelGuard(channelName); err != nil {
+			return "", err
 		}
 		term := topPattern.FindStringSubmatch(text)
 		limit := topMax

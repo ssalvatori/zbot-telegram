@@ -28,13 +28,13 @@ func (handler *StatsCommand) ShowDescription() string        { return StatsDescr
 // ProcessText run command
 func (handler *StatsCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 
-	if private {
-		return "", command.ErrNextCommand
+	if err := privateGuard(private); err != nil {
+		return "", err
 	}
 
 	if statsPattern.MatchString(text) {
-		if command.CheckLearnCommandOnChannel(channelName) {
-			return "", command.ErrLearnDisabledChannel
+		if err := channelGuard(channelName); err != nil {
+			return "", err
 		}
 		statTotal, err := handler.Db.Statistics(channelID)
 		if err != nil {

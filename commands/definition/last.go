@@ -32,13 +32,13 @@ func (handler *LastCommand) SetDb(db repository.DefinitionRepository) {}
 // ProcessText run command
 func (handler *LastCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 
-	if private {
-		return "", command.ErrNextCommand
+	if err := privateGuard(private); err != nil {
+		return "", err
 	}
 
 	if lastPattern.MatchString(text) {
-		if command.CheckLearnCommandOnChannel(channelName) {
-			return "", command.ErrLearnDisabledChannel
+		if err := channelGuard(channelName); err != nil {
+			return "", err
 		}
 		lastItems, err := handler.Db.Last(channelID, defaultLastItems)
 		if err != nil {

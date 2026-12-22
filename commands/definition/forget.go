@@ -28,14 +28,14 @@ func (handler *ForgetCommand) ShowDescription() string        { return ForgetDes
 // ProcessText run command
 func (handler *ForgetCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 
-	if private {
-		return "", command.ErrNextCommand
+	if err := privateGuard(private); err != nil {
+		return "", err
 	}
 
 	if forgetPattern.MatchString(text) {
 		// TODO: restrict !forget so it can only be triggered by bot administrators.
-		if command.CheckLearnCommandOnChannel(channelName) {
-			return "", command.ErrLearnDisabledChannel
+		if err := channelGuard(channelName); err != nil {
+			return "", err
 		}
 		term := forgetPattern.FindStringSubmatch(text)
 		def := repository.Definition{

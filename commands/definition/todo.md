@@ -61,18 +61,13 @@ instead of compiling inside `ProcessText`.
 - `find.go` / `search.go` accept an empty argument (`(\S*)` after `\s`), which then
   queries the DB with an empty string; consider requiring at least one character.
 
-## 7. Duplicated guard logic
+## 7. ~~Duplicated guard logic~~ ✅ Done
 
-Every command repeats the same two blocks:
-
-```go
-if private { return "", command.ErrNextCommand }
-...
-if command.CheckLearnCommandOnChannel(channelName) { return "", command.ErrLearnDisabledChannel }
-```
-
-Extract a helper such as `func allowed(channelName string, private bool) error` in this
-package and call it from all commands.
+The `private` check and the disabled-channel check now live in `privateGuard` /
+`channelGuard` (guards.go) and are called from all 12 commands. The two guards are
+kept as separate call sites on purpose: the channel check must only fire after the
+command pattern matches, so non-command messages in a disabled channel still fall
+through with `ErrNextCommand`.
 
 ## 8. Unused `HelpMessage` struct field
 

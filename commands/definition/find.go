@@ -30,13 +30,13 @@ func (handler *FindCommand) ShowDescription() string        { return FindDescrip
 // ProcessText run command
 func (handler *FindCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 
-	if private {
-		return "", command.ErrNextCommand
+	if err := privateGuard(private); err != nil {
+		return "", err
 	}
 
 	if findPattern.MatchString(text) {
-		if command.CheckLearnCommandOnChannel(channelName) {
-			return "", command.ErrLearnDisabledChannel
+		if err := channelGuard(channelName); err != nil {
+			return "", err
 		}
 		term := findPattern.FindStringSubmatch(text)
 		results, err := handler.Db.Find(term[1], channelID, findLimit)

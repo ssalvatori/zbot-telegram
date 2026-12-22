@@ -23,7 +23,6 @@ func newTestBot(d repository.ZbotDatabase) *Bot {
 func newTestBotWithConfig(d repository.ZbotDatabase, cfg Config) *Bot {
 	cfg.Flags = testFlags
 	cfg.IgnoreDuration = 300
-	// cfg.Levels = DefaultLevels  // Levels removed in refactoring
 	b, err := New(cfg, d)
 	if err != nil {
 		panic(err)

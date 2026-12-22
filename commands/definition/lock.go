@@ -28,13 +28,13 @@ func (handler *LockCommand) ShowDescription() string        { return LockDescrip
 // ProcessText run command
 func (handler *LockCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 
-	if private {
-		return "", command.ErrNextCommand
+	if err := privateGuard(private); err != nil {
+		return "", err
 	}
 
 	if lockPattern.MatchString(text) {
-		if command.CheckLearnCommandOnChannel(channelName) {
-			return "", command.ErrLearnDisabledChannel
+		if err := channelGuard(channelName); err != nil {
+			return "", err
 		}
 		term := lockPattern.FindStringSubmatch(text)
 		def := repository.Definition{
