@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/ssalvatori/zbot-telegram/user"
+	"github.com/ssalvatori/zbot-telegram/repository"
 )
 
 const HelpMessage = "!help <command> - get help for a specific <command>."
@@ -19,7 +19,7 @@ type HelpCommand struct {
 func (handler *HelpCommand) ShowHelp(args ...string) string { return HelpMessage }
 func (handler *HelpCommand) ShowDescription() string        { return HelpDescription }
 
-func (handler *HelpCommand) ProcessText(text string, user user.User, channelID int, channelName string, private bool, isCommand bool) (string, error) {
+func (handler *HelpCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 
 	if private {
 		return "", ErrNextCommand

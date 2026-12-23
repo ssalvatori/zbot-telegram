@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/ssalvatori/zbot-telegram/user"
+	"github.com/ssalvatori/zbot-telegram/repository"
 )
 
 const VersionHelpMessage = "Show bot version"
@@ -22,7 +22,7 @@ func (handler *VersionCommand) ShowHelp(args ...string) string { return VersionH
 func (handler *VersionCommand) ShowDescription() string        { return VersionDescription }
 
 // ProcessText run command
-func (handler *VersionCommand) ProcessText(text string, user user.User, channelID int, channelName string, private bool, isCommand bool) (string, error) {
+func (handler *VersionCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 
 	commandPattern := regexp.MustCompile(`^!version$`)
 

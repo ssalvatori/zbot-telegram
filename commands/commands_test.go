@@ -5,28 +5,15 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ssalvatori/zbot-telegram/db"
-	"github.com/ssalvatori/zbot-telegram/user"
+	"github.com/ssalvatori/zbot-telegram/repository"
 	"github.com/stretchr/testify/assert"
 )
 
 // userTest is shared by every command test and must not be mutated.
-var userTest = user.User{
+var userTest = repository.User{
 	Username: "ssalvatori",
 	Ident:    "stefano",
 	Host:     "localhost",
-	Level:    100,
-}
-
-var minimumLevels = Levels{
-	Ignore: 100,
-	Lock:   1000,
-	Learn:  10,
-	Append: 0,
-	Forget: 1000,
-	Who:    0,
-	Top:    0,
-	Stats:  0,
 }
 
 // assertCommandError checks ProcessText's error against a sentinel, any error, or no error.
@@ -58,12 +45,12 @@ func (f *fakeCommand) ShowHelp(args ...string) string { return "fake help" }
 
 func (f *fakeCommand) ShowDescription() string { return "fake description" }
 
-func (f *fakeCommand) ProcessText(text string, user user.User, channelID int, channelName string, private bool, isCommand bool) (string, error) {
+func (f *fakeCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 	return f.output, f.err
 }
 
 func TestCommandElementProcessText(t *testing.T) {
-	elem := NewCommandElement("/ping", 0, &fakeCommand{output: "pong"})
+	elem := NewCommandElement("/ping", &fakeCommand{output: "pong"})
 
 	out, err := elem.ProcessCommand("ping", userTest, 1, "chat", true)
 
@@ -72,7 +59,7 @@ func TestCommandElementProcessText(t *testing.T) {
 }
 
 func TestCommandElementProcessTextError(t *testing.T) {
-	elem := NewCommandElement("/ping", 0, &fakeCommand{err: ErrNextCommand})
+	elem := NewCommandElement("/ping", &fakeCommand{err: ErrNextCommand})
 
 	_, err := elem.ProcessCommand("ping", userTest, 1, "chat", true)
 
@@ -86,23 +73,9 @@ func TestCommandsShowHelp(t *testing.T) {
 		wantHelp        string
 		wantDescription string
 	}{
-		{"append", &AppendCommand{}, AppendHelpMessage, AppendDescription},
-		{"find", &FindCommand{}, FindHelpMessage, FindDescription},
-		{"forget", &ForgetCommand{}, ForgetHelpMessage, ForgetDescription},
-		{"get", &GetCommand{}, GetHelpMessage, GetDescription},
 		{"help", &HelpCommand{}, HelpMessage, HelpDescription},
-		{"ignore", &IgnoreCommand{}, IgnoreHelpMessage, IgnoreDescription},
-		{"last", &LastCommand{}, LastHelpMessage, LastDescription},
-		{"learn", &LearnCommand{}, LearnHelpMessage, LearnDescription},
-		{"level", &LevelCommand{}, LevelHelpMessage, LevelDescription},
-		{"lock", &LockCommand{}, LockHelpMessage, LockDescription},
 		{"ping", &PingCommand{}, PingHelpMessage, PingDescription},
-		{"rand", &RandCommand{}, RandHelpMessage, RandDescription},
-		{"search", &SearchCommand{}, SearchHelpMessage, SearchDescription},
-		{"stats", &StatsCommand{}, StatsHelpMessage, StatsDescription},
-		{"top", &TopCommand{}, TopHelpMessage, TopDescription},
 		{"version", &VersionCommand{}, VersionHelpMessage, VersionDescription},
-		{"who", &WhoCommand{}, WhoHelpMessage, WhoDescription},
 		{"external", &ExternalCommand{}, ExternalHelpMessage, ExternalDescription},
 	}
 
@@ -117,21 +90,21 @@ func TestCommandsShowHelp(t *testing.T) {
 func TestGetTerms(t *testing.T) {
 	tests := []struct {
 		name  string
-		items []db.Definition
+		items []repository.Definition
 		want  []string
 	}{
 		{
 			name:  "terms",
-			items: []db.Definition{{Term: "foo", Meaning: "bar"}, {Term: "foo2", Meaning: "bar2"}, {Term: "foo3", Meaning: "bar3"}},
+			items: []repository.Definition{{Term: "foo", Meaning: "bar"}, {Term: "foo2", Meaning: "bar2"}, {Term: "foo3", Meaning: "bar3"}},
 			want:  []string{"foo", "foo2", "foo3"},
 		},
-		{name: "empty", items: []db.Definition{}, want: nil},
-		{name: "blank term skipped", items: []db.Definition{{Term: "", Meaning: "bar"}}, want: nil},
+		{name: "empty", items: []repository.Definition{}, want: nil},
+		{name: "blank term skipped", items: []repository.Definition{{Term: "", Meaning: "bar"}}, want: nil},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, getTerms(tt.items))
+			assert.Equal(t, tt.want, GetTerms(tt.items))
 		})
 	}
 }
@@ -156,7 +129,7 @@ func TestIsCommandDisabled(t *testing.T) {
 	}
 }
 
-func TestGetCommandInformation(t *testing.T) {
+func TestGetCommandName(t *testing.T) {
 	tests := []struct {
 		name string
 		text string
@@ -169,45 +142,7 @@ func TestGetCommandInformation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, GetCommandInformation(tt.text))
-		})
-	}
-}
-
-func TestCheckPermission(t *testing.T) {
-	tests := []struct {
-		name          string
-		level         int
-		requiredLevel int
-		want          bool
-	}{
-		{"equal level", 10, 10, true},
-		{"higher level", 100, 10, true},
-		{"lower level", 5, 1000, false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			u := userTest
-			u.Level = tt.level
-			assert.Equal(t, tt.want, CheckPermission("cmd", u, tt.requiredLevel))
-		})
-	}
-}
-
-func TestGetMinimumLevel(t *testing.T) {
-	tests := []struct {
-		name    string
-		command string
-		want    int
-	}{
-		{"defined", "lock", minimumLevels.Lock},
-		{"not defined", "hola", 0},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, GetMinimumLevel(tt.command, minimumLevels))
+			assert.Equal(t, tt.want, GetCommandName(tt.text))
 		})
 	}
 }
@@ -227,7 +162,7 @@ func TestCommandsListChain(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			l := &CommandsList{List: list.New()}
 			for _, name := range tt.commands {
-				l.Chain(name, &fakeCommand{}, 0)
+				l.Chain(name, &fakeCommand{})
 			}
 			assert.Equal(t, tt.wantLen, l.List.Len())
 		})
@@ -257,12 +192,12 @@ func TestCommandsListRun(t *testing.T) {
 		{
 			name:     "learn disabled channel",
 			commands: []zbotCommand{&fakeCommand{err: ErrLearnDisabledChannel}},
-			want:     "Learn modules are been disabled for this channel!",
+			want:     "Definition modules are been disabled for this channel!",
 		},
 		{
 			name:     "internal error",
 			commands: []zbotCommand{&fakeCommand{err: errors.New("some internal error")}},
-			want:     "Internal Error, check logs",
+			want:     "Error, try again later",
 		},
 	}
 
@@ -270,16 +205,16 @@ func TestCommandsListRun(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			l := &CommandsList{List: list.New()}
 			for _, cmd := range tt.commands {
-				l.Chain("cmd", cmd, 0)
+				l.Chain("cmd", cmd)
 			}
-			assert.Equal(t, tt.want, l.Run("cmd", "!cmd", userTest, 0, "test", false))
+			assert.Equal(t, tt.want, l.Run("cmd", "!cmd", userTest, repository.Channel{ID: 0}, "test", false))
 		})
 	}
 }
 
 func TestSetup(t *testing.T) {
 	Setup()
-	assert.IsNonDecreasing(t, LearnCommandList)
+	assert.IsNonDecreasing(t, DefinitionCommandList)
 }
 
 func TestCheckLearnCommandOnChannel(t *testing.T) {
@@ -297,7 +232,7 @@ func TestCheckLearnCommandOnChannel(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, checkLearnCommandOnChannel(tt.channel))
+			assert.Equal(t, tt.want, CheckLearnCommandOnChannel(tt.channel))
 		})
 	}
 }

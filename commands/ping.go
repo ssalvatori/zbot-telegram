@@ -3,7 +3,7 @@ package command
 import (
 	"regexp"
 
-	"github.com/ssalvatori/zbot-telegram/user"
+	"github.com/ssalvatori/zbot-telegram/repository"
 )
 
 const PingHelpMessage = "!ping - check if the bot is running"
@@ -17,7 +17,7 @@ func (handler *PingCommand) ShowHelp(args ...string) string { return PingHelpMes
 func (handler *PingCommand) ShowDescription() string        { return PingDescription }
 
 // ProcessText run command
-func (handler *PingCommand) ProcessText(text string, user user.User, channelID int, channelName string, private bool, isCommand bool) (string, error) {
+func (handler *PingCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 
 	commandPattern := regexp.MustCompile(`^!ping$`)
 

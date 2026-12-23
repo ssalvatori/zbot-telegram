@@ -10,7 +10,8 @@ import (
 	"syscall"
 
 	env "github.com/caarlos0/env/v11"
-	"github.com/ssalvatori/zbot-telegram/db"
+	"github.com/ssalvatori/zbot-telegram/repository"
+	"github.com/ssalvatori/zbot-telegram/repository/sqlite"
 	"github.com/ssalvatori/zbot-telegram/zbot"
 )
 
@@ -71,9 +72,14 @@ func setup(configurationFile string) (*zbot.Bot, error) {
 
 	cfg.LogFileName = logFileName
 
-	database, err := db.New(conf.Db)
-	if err != nil {
-		return nil, fmt.Errorf("setup database: %w", err)
+	// Create database based on configuration
+	var database repository.ZbotDatabase
+	if conf.Db.Engine == "" {
+		return nil, repository.ErrNoEngine
+	} else if conf.Db.Engine == repository.EngineSqlite {
+		database = sqlite.NewDatabase(conf.Db.File)
+	} else {
+		return nil, fmt.Errorf("%w: %s", repository.ErrUnsupportedEngine, conf.Db.Engine)
 	}
 
 	return zbot.New(cfg, database)

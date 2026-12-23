@@ -9,9 +9,8 @@ import (
 )
 
 type TemplateCommand struct {
-	Next   HandlerCommand
-	Db     db.ZbotDatabase
-	Levels Levels
+	Next HandlerCommand
+	Db   db.ZbotDatabase
 }
 
 func (handler *TemplateCommand) ProcessText(text string, user User) string {
@@ -20,10 +19,8 @@ func (handler *TemplateCommand) ProcessText(text string, user User) string {
 	result := ""
 
 	if commandPattern.MatchString(text) {
-		if IsUserAllow(handler.Db, user.Username, handler.Levels.Template) {
-			term := commandPattern.FindStringSubmatch(text)
+		term := commandPattern.FindStringSubmatch(text)
 
-		}
 	} else {
 		if handler.Next != nil {
 			result = handler.Next.ProcessText(text, user)

@@ -1,0 +1,49 @@
+package command_definition
+
+import (
+	"fmt"
+	"regexp"
+
+	"log/slog"
+
+	command "github.com/ssalvatori/zbot-telegram/commands"
+	"github.com/ssalvatori/zbot-telegram/repository"
+)
+
+const StatsHelpMessage = "!stats - get the total number of terms"
+const StatsDescription = "Get the total number of terms"
+
+var statsPattern = regexp.MustCompile(`^!stats$`)
+
+// StatsCommand definition
+type StatsCommand struct {
+	Db          repository.DefinitionRepository
+	HelpMessage string
+}
+
+// ShowHelp returns the help message for the command.
+func (handler *StatsCommand) ShowHelp(args ...string) string { return StatsHelpMessage }
+func (handler *StatsCommand) ShowDescription() string        { return StatsDescription }
+
+// ProcessText run command
+func (handler *StatsCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
+
+	if err := privateGuard(private); err != nil {
+		return "", err
+	}
+
+	if statsPattern.MatchString(text) {
+		if err := channelGuard(channelName); err != nil {
+			return "", err
+		}
+		statTotal, err := handler.Db.Statistics(channelID)
+		if err != nil {
+			slog.Error("statistics error", "err", err)
+			return "", repository.ErrInternalError
+		}
+		return fmt.Sprintf("Number of definitions: %s", statTotal), nil
+
+	}
+	//	return "", result
+	return "", command.ErrNextCommand
+}

@@ -7,14 +7,13 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-viper/mapstructure/v2"
 	command "github.com/ssalvatori/zbot-telegram/commands"
-	"github.com/ssalvatori/zbot-telegram/db"
-	"github.com/ssalvatori/zbot-telegram/user"
+	commandDefinition "github.com/ssalvatori/zbot-telegram/commands/definition"
+	"github.com/ssalvatori/zbot-telegram/repository"
 	"github.com/ssalvatori/zbot-telegram/utils"
 	zbotMiddleware "github.com/ssalvatori/zbot-telegram/zbot/middleware"
 
@@ -32,7 +31,6 @@ type ExternalModule struct {
 // Flags feature toggles; false means the feature is disabled
 type Flags struct {
 	Ignore bool
-	Level  bool
 }
 
 // Config is everything the bot needs to run. Build it with ConfigFromFile or
@@ -48,9 +46,7 @@ type Config struct {
 	// Modules list of extra modules
 	Modules []ExternalModule
 	// Channels pre-configured channels (the list grows as messages arrive)
-	Channels []Channel
-	// Levels minimum user level per command
-	Levels command.Levels
+	Channels []repository.Channel
 	// List of global admins.
 	Admins []int64
 	// LogFileName is the name of the file where logs are written in addition to stdout.
@@ -64,29 +60,7 @@ var (
 	gitHash   = "undefined"
 )
 
-// DefaultLevels minimum user level required per command when Flags.Level is on
-var DefaultLevels = command.Levels{
-	Ignore:   100,
-	Lock:     1000,
-	Learn:    0,
-	Append:   0,
-	Forget:   1000,
-	Who:      0,
-	Top:      0,
-	Stats:    0,
-	Version:  0,
-	Ping:     0,
-	Last:     0,
-	Rand:     0,
-	Find:     0,
-	Get:      0,
-	Search:   0,
-	External: 0,
-	Level:    0,
-	Help:     0,
-}
-
-const DEFAULT_IGNORE_DURATION = 300
+const defaultIgnoreDuration = 300
 
 // commandPrefix matches messages that should be processed as bot commands (starting with ! or ?)
 var commandPrefix = regexp.MustCompile(`^[!?]`)
@@ -96,9 +70,8 @@ func LoadConfig(conf *Configuration) (Config, error) {
 	cfg := Config{
 		Token:          conf.Zbot.Token,
 		ModulesPath:    conf.Modules.Path,
-		IgnoreDuration: conf.Zbot.IgnoreDuration, //TODO: validate if this value is > 0, otherwise set to default DEFAULT_IGNORE_DURATION
-		Flags:          Flags{Ignore: conf.Zbot.Ignore, Level: conf.Zbot.Level},
-		Levels:         DefaultLevels,
+		IgnoreDuration: conf.Zbot.IgnoreDuration, //TODO: validate if this value is > 0, otherwise set to default defaultIgnoreDuration
+		Flags:          Flags{Ignore: conf.Zbot.Ignore},
 		Admins:         conf.Zbot.Admins,
 	}
 
@@ -111,17 +84,23 @@ func LoadConfig(conf *Configuration) (Config, error) {
 
 // Bot is a running zbot instance.
 type Bot struct {
-	cfg       Config                   // Configuration, loaded from file or built in tests
-	db        db.ZbotDatabase          // Database connection, initialized in Run
-	commands  *command.CommandsList    // List of commands the bot can run, including built-in and learned commands (chained list)
-	adminCmds []command.CommandElement // List of commands the bot can run for admins
-	channels  *channelRegistry         // channels the bot is in, updated as invitations arrive from Bot Administrator
-	admins    []Admin                  // List of bot administrators, loaded from configuration and verified at startup
+	cfg                  Config                          // Configuration, loaded from file or built in tests
+	db                   repository.ZbotDatabase         // Database connection, initialized in Run
+	channelRepository    repository.ChannelRepository    // Repository for managing channels
+	definitionRepository repository.DefinitionRepository // Repository for managing learned definitions
+	commands             *command.CommandsList           // List of commands the bot can run, including built-in and learned commands (chained list)
+	adminCmds            []command.CommandElement        // List of commands the bot can run for admins
+	admins               []Admin                         // List of bot administrators, loaded from configuration and verified at startup
+}
+
+// trackChannel is a helper method for the RegistryChannel middleware
+func (b *Bot) trackChannel(chat tele.Chat) {
+	_ = b.db.TrackChannel(chat.ID, chat.Title)
 }
 
 // New wires a Bot together. It does not touch the network or the database;
 // that happens in Run.
-func New(cfg Config, database db.ZbotDatabase) (*Bot, error) {
+func New(cfg Config, database repository.ZbotDatabase) (*Bot, error) {
 	if database == nil {
 		return nil, errors.New("database not configured")
 	}
@@ -131,16 +110,17 @@ func New(cfg Config, database db.ZbotDatabase) (*Bot, error) {
 
 	//TODO:: this can be remove when the validation is done in while loading the configuration file.
 	if cfg.IgnoreDuration <= 0 {
-		cfg.IgnoreDuration = DEFAULT_IGNORE_DURATION
+		cfg.IgnoreDuration = defaultIgnoreDuration
 	}
 
 	// The command package still keeps these as globals; this is the only place we set them.
 	command.Setup()
 
 	b := &Bot{
-		cfg:      cfg,
-		db:       database,
-		channels: newChannelRegistry(cfg.Channels),
+		cfg:                  cfg,
+		db:                   database,
+		channelRepository:    database, // Database implements ChannelRepository
+		definitionRepository: database, // Database implements DefinitionRepository
 	}
 
 	b.commands = b.buildBaseCommands()
@@ -153,47 +133,40 @@ func New(cfg Config, database db.ZbotDatabase) (*Bot, error) {
 
 // buildLearnCommand creates the chain of learn commands once.
 func (b *Bot) buildLearnCommands() *command.CommandsList {
-
-	lv := b.cfg.Levels
-	d := b.db
+	d := b.definitionRepository
 
 	cl := &command.CommandsList{List: list.New()}
-	cl.Chain("last", &command.LastCommand{Db: b.db}, lv.Last)
-	cl.Chain("rand", &command.RandCommand{Db: b.db}, lv.Rand)
-	cl.Chain("who", &command.WhoCommand{Db: b.db}, lv.Who)
-	cl.Chain("find", &command.FindCommand{Db: d}, lv.Find)
-	cl.Chain("get", &command.GetCommand{Db: d}, lv.Get)
-	cl.Chain("search", &command.SearchCommand{Db: d}, lv.Search)
-	cl.Chain("stats", &command.StatsCommand{Db: d}, lv.Stats)
-	cl.Chain("learn", &command.LearnCommand{Db: d}, lv.Learn)
-	cl.Chain("append", &command.AppendCommand{Db: d}, lv.Append)
-	cl.Chain("forget", &command.ForgetCommand{Db: d}, lv.Forget)
-	cl.Chain("lock", &command.LockCommand{Db: d}, lv.Lock)
+	cl.Chain("last", &commandDefinition.LastCommand{Db: d})
+	cl.Chain("rand", &commandDefinition.RandCommand{Db: d})
+	cl.Chain("who", &commandDefinition.WhoCommand{Db: d})
+	cl.Chain("find", &commandDefinition.FindCommand{Db: d})
+	cl.Chain("get", &commandDefinition.GetCommand{Db: d})
+	cl.Chain("search", &commandDefinition.SearchCommand{Db: d})
+	cl.Chain("stats", &commandDefinition.StatsCommand{Db: d})
+	cl.Chain("top", &commandDefinition.TopCommand{Db: d})
+	cl.Chain("learn", &commandDefinition.LearnCommand{Db: d})
+	cl.Chain("append", &commandDefinition.AppendCommand{Db: d})
+	cl.Chain("forget", &commandDefinition.ForgetCommand{Db: d, IsAdmin: b.IsAdmin})
+	cl.Chain("lock", &commandDefinition.LockCommand{Db: d, IsAdmin: b.IsAdmin})
 
 	return cl
 }
 
 // buildCommands creates the chain of built-in commands once.
 func (b *Bot) buildBaseCommands() *command.CommandsList {
-	lv := b.cfg.Levels
-	d := b.db
-
 	cl := &command.CommandsList{List: list.New()}
-	cl.Chain("help", &command.HelpCommand{Commands: cl}, lv.Help)
-	cl.Chain("ping", &command.PingCommand{}, lv.Ping)
-	cl.Chain("version", &command.VersionCommand{GitHash: gitHash, Version: version, BuildTime: buildTime}, lv.Version)
-	cl.Chain("level", &command.LevelCommand{Db: d}, lv.Level)
-	cl.Chain("ignore", &command.IgnoreCommand{Db: d, IgnoreDuration: b.cfg.IgnoreDuration, AdminLevel: lv.Ignore}, lv.Ignore)
+	cl.Chain("help", &command.HelpCommand{Commands: cl})
+	cl.Chain("ping", &command.PingCommand{})
+	cl.Chain("version", &command.VersionCommand{GitHash: gitHash, Version: version, BuildTime: buildTime})
 	return cl
 }
 
 // buildAdminCommands list of commands that can be run by admins in private chat with the bot.
 func (b *Bot) buildAdminCommands() []command.CommandElement {
 	cmds := []command.CommandElement{
-		*command.NewCommandElement("/version", 0, &command.VersionCommand{GitHash: gitHash, Version: version, BuildTime: buildTime}),
-		*command.NewCommandElement("/ping", 0, &command.PingCommand{}),
-		*command.NewCommandElement("/logs", 0, &command.LogsCommand{Path: command.DefaultLogsPath}),
-		// command.NewCommandElement("/help", 0, "/help", command.LevelHelpMessage{}),
+		*command.NewCommandElement("/version", &command.VersionCommand{GitHash: gitHash, Version: version, BuildTime: buildTime}),
+		*command.NewCommandElement("/ping", &command.PingCommand{}),
+		*command.NewCommandElement("/logs", &command.LogsCommand{Path: command.DefaultLogsPath}),
 	}
 	return cmds
 }
@@ -204,7 +177,7 @@ func (b *Bot) Run(ctx context.Context) error {
 	slog.Info("Loading zbot-telegram", "version", version, "buildTime", buildTime, "gitHash", gitHash)
 	slog.Info("Database", "engine", b.db.Engine(), "connection", b.db.GetConnectionInfo())
 	slog.Info("Modules", "path", b.cfg.ModulesPath)
-	slog.Info("Configuration Flags", "ignore", b.cfg.Flags.Ignore, "level", b.cfg.Flags.Level)
+	slog.Info("Configuration Flags", "ignore", b.cfg.Flags.Ignore)
 
 	poller := &tele.LongPoller{Timeout: 10 * time.Second}
 
@@ -216,18 +189,18 @@ func (b *Bot) Run(ctx context.Context) error {
 		return fmt.Errorf("bot init: %w", err)
 	}
 	tb.Use(middleware.Logger())
-	// tb.Use(middleware.RegistryChannel()) #TODO: Create a middleware to register the channel the bot is in.
+	tb.Use(zbotMiddleware.RegistryChannel(b.trackChannel))
 
 	if err := b.db.Init(); err != nil {
 		return fmt.Errorf("db init: %w", err)
 	}
 	defer b.db.Close()
 
-	if b.cfg.Flags.Ignore {
-		if err := b.db.UserCleanupIgnorelist(); err != nil {
-			slog.Error("ignore list cleanup error", "err", err)
-		}
-	}
+	// if b.cfg.Flags.Ignore {
+	// 	if err := b.db.UserCleanupIgnorelist(); err != nil {
+	// 		slog.Error("ignore list cleanup error", "err", err)
+	// 	}
+	// }
 
 	b.admins = b.setupAdministrators(tb)
 
@@ -235,7 +208,7 @@ func (b *Bot) Run(ctx context.Context) error {
 	b.registerAdminCommands(tb)
 
 	// b.registerExternalModules(tb)
-	// tb.Handle(tele.OnText, b.handleText)
+	tb.Handle(tele.OnText, b.handleText)
 	tb.Handle(tele.OnAddedToGroup, b.handleAddedToGroup)
 	tb.Handle(tele.OnMyChatMember, b.handleMyChatMember)
 
@@ -290,7 +263,12 @@ func (b *Bot) registerExternalModules(tb *tele.Bot) {
 }
 
 func (b *Bot) handleExternalModule(c tele.Context) error {
-	slog.Debug("incoming message", "user", c.Sender().Username, "text", c.Text(), "payload", c.Message().Payload, "private", c.Message().Private())
+	sender := c.Sender()
+	senderName := ""
+	if sender != nil {
+		senderName = sender.Username
+	}
+	slog.Debug("incoming message", "user", senderName, "text", c.Text(), "payload", c.Message().Payload, "private", c.Message().Private())
 
 	response := b.runExternalModule(c.Message())
 	if err := c.Send(response); err != nil {
@@ -304,11 +282,15 @@ func (b *Bot) handleExternalModule(c tele.Context) error {
 // It decides whether to ignore the message, run a command, or do nothing.
 func (b *Bot) handleText(c tele.Context) error {
 
-	slog.Debug("processing message from", "user", c.Sender())
-
-	if c.Message().Private() {
-		return zbotMiddleware.AdminOnly(b.IsAdmin)(b.handleAdminText)(c)
+	sender := c.Sender()
+	if sender != nil {
+		slog.Debug("processing message from", "user", sender)
 	}
+
+	// Only ZBOT admins can send private messages, ignore other messages from other users.
+	// if c.Message().Private() {
+	// 	return zbotMiddleware.AdminOnly(b.IsAdmin)(b.handleAdminText)(c)
+	// }
 
 	response := b.messagesProcessing(c.Message())
 	if response == "" {
@@ -324,7 +306,11 @@ func (b *Bot) handleText(c tele.Context) error {
 
 // handleAdminText processes private-chat messages; only reachable by admins via AdminOnly.
 func (b *Bot) handleAdminText(c tele.Context) error {
-	slog.Debug("admin message received", "user", c.Sender().Username)
+	sender := c.Sender()
+	if sender == nil {
+		return nil
+	}
+	slog.Debug("admin message received", "user", sender.Username)
 
 	// TODO: process messages using b.adminCommands
 	return nil
@@ -366,7 +352,7 @@ func (b *Bot) NotifyAdmins(c tele.Context, message string) {
 	}
 }
 
-// EnableOrAddChannel adds a channel to the database and the in-memory registry.
+// EnableOrAddChannel adds a channel to the database.
 func (b *Bot) EnableOrAddChannel(chat tele.Chat, sender tele.User) error {
 	// Add the channel to the DB or activate it if it already exists
 	// Send messages to the admins that the bot has been added to a new group and inform the inviter.
@@ -380,8 +366,6 @@ func (b *Bot) EnableOrAddChannel(chat tele.Chat, sender tele.User) error {
 		slog.Info("enabling existing channel in database", "chat", chat.Title, "id", chat.ID)
 		b.db.EnableChannel(chat.ID)
 	}
-
-	b.channels.Track(chat)
 
 	return nil
 }
@@ -430,11 +414,10 @@ func (b *Bot) handleMyChatMember(c tele.Context) error {
 		slog.Debug("channel removed from db", "chat_id", m.Chat.ID)
 	}
 
-	b.channels.Forget(m.Chat.ID)
 	return nil
 }
 
-// filterUpdate is the poller middleware: drops spam and records the chats the bot is in.
+// filterUpdate is the poller middleware: drops spam messages
 func (b *Bot) filterUpdate(u *tele.Update) bool {
 	if u.Message == nil {
 		return true
@@ -444,14 +427,14 @@ func (b *Bot) filterUpdate(u *tele.Update) bool {
 		return false
 	}
 
-	if u.Message.Chat != nil && (u.Message.Chat.Type == "group" || u.Message.Chat.Type == "supergroup") {
-		b.channels.Track(*u.Message.Chat)
-	}
-
 	return true
 }
 
 func (b *Bot) runExternalModule(message *tele.Message) string {
+	if message.Sender == nil {
+		slog.Warn("external module called with nil sender")
+		return ""
+	}
 
 	cmd, err := utils.ParseCommand(message.Text)
 	if err != nil {
@@ -472,15 +455,20 @@ func (b *Bot) runExternalModule(message *tele.Message) string {
 		chatName = message.Chat.Title
 	}
 
-	u := user.BuildUser(message.Sender, b.db)
+	u := repository.NewUser(message.Sender)
 	slog.Debug("Running module", "path", fullPathToBinary)
-	return utils.RunExternalCommand(fullPathToBinary, u.Username, strconv.Itoa(u.Level), chatName, strings.TrimSpace(message.Payload))
+	return utils.RunExternalCommand(fullPathToBinary, u.Username, chatName, strings.TrimSpace(message.Payload))
 }
 
 // messagesProcessing decides whether a message is a command for the bot and runs it.
 func (b *Bot) messagesProcessing(message *tele.Message) string {
 
 	slog.Debug("message", "chat", message, "text", message.Text)
+
+	if message.Sender == nil {
+		slog.Debug("message has no sender, skipping")
+		return ""
+	}
 
 	private := message.Chat.Type == "private"
 	username := strings.ToLower(message.Sender.Username)
@@ -496,6 +484,7 @@ func (b *Bot) messagesProcessing(message *tele.Message) string {
 		return ""
 	}
 
+	// If the message is not a command, we don't process it.
 	if !commandPrefix.MatchString(message.Text) {
 		return ""
 	}
@@ -505,11 +494,11 @@ func (b *Bot) messagesProcessing(message *tele.Message) string {
 }
 
 // resolveChannel looks up the stored channel for a Telegram chat by its ID.
-func (b *Bot) resolveChannel(chat *tele.Chat) (db.Channel, error) {
+func (b *Bot) resolveChannel(chat *tele.Chat) (repository.Channel, error) {
 	if chat == nil {
-		return db.Channel{}, errors.New("message has no chat")
+		return repository.Channel{}, errors.New("message has no chat")
 	}
-	return b.db.GetChannel(chat.ID)
+	return b.channelRepository.GetChannel(chat.ID)
 }
 
 // ignoreMessage check if the message should be ignore base on the username and channel, if the ignore flag is disable we don't ignore any messages.
@@ -522,28 +511,28 @@ func (b *Bot) ignoreMessage(username string, channelID uint) bool {
 }
 
 // cmdProcessing runs a command message through the command chain.
-func (b *Bot) cmdProcessing(msg tele.Message, channel db.Channel, private bool) string {
+func (b *Bot) cmdProcessing(msg tele.Message, channel repository.Channel, private bool) string {
 
-	commandName := command.GetCommandInformation(msg.Text)
+	commandName := command.GetCommandName(msg.Text)
 
-	if command.IsCommandDisabled(commandName) {
-		slog.Debug("command disabled", "command", commandName)
-		return fmt.Sprintf("Command [%v] is disabled", commandName)
+	// Check if the definition feature is enabled for this channel.
+	if command.IsDefinitionCommand(commandName) && !channel.DefinitionEnabled {
+		slog.Debug("definition feature disabled", "channel", channel.ID)
+		return "Definition feature is disabled for this channel"
 	}
 
-	u := user.BuildUser(msg.Sender, b.db)
+	u := repository.NewUser(msg.Sender)
 
-	if b.cfg.Flags.Level {
-		requiredLevel := command.GetMinimumLevel(commandName, b.cfg.Levels)
-		if !command.CheckPermission(commandName, u, requiredLevel) {
-			return fmt.Sprintf("Your level is not enough < %d", requiredLevel)
+	messageString := msg.Text
+
+	//When the mssage is a reply to another message, we need to get the message from ReplyTo.
+	if msg.ReplyTo != nil {
+		if msg.ReplyTo.Sender != nil {
+			messageString = fmt.Sprintf("%s %s %s", messageString, msg.ReplyTo.Sender.Username, msg.ReplyTo.Text)
+		} else {
+			messageString = fmt.Sprintf("%s %s", messageString, msg.ReplyTo.Text)
 		}
 	}
 
-	messageString := msg.Text
-	if msg.ReplyTo != nil {
-		messageString = fmt.Sprintf("%s %s %s", messageString, msg.ReplyTo.Sender.Username, msg.ReplyTo.Text)
-	}
-
-	return b.commands.Run(commandName, messageString, u, int(channel.ID), channel.Name, private)
+	return b.commands.Run(commandName, messageString, u, channel, channel.Name, private)
 }

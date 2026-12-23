@@ -1,0 +1,61 @@
+package command_definition
+
+import (
+	"fmt"
+	"regexp"
+
+	"log/slog"
+
+	command "github.com/ssalvatori/zbot-telegram/commands"
+	"github.com/ssalvatori/zbot-telegram/repository"
+)
+
+const AppendHelpMessage = "!append <term> <meaning> - append a <meaning> to a <term>."
+const AppendDescription = "Append a meaning to a term."
+
+var appendPattern = regexp.MustCompile(`(?s)^!append\s(\S*)\s(.*)`)
+
+// AppendCommand definition
+type AppendCommand struct {
+	Db          repository.DefinitionRepository
+	HelpMessage string
+}
+
+// ShowHelp returns the help message for the command.
+func (handler *AppendCommand) ShowHelp(args ...string) string { return AppendHelpMessage }
+func (handler *AppendCommand) ShowDescription() string        { return AppendDescription }
+
+// ProcessText run command
+func (handler *AppendCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
+
+	if err := privateGuard(private); err != nil {
+		return "", err
+	}
+
+	if appendPattern.MatchString(text) {
+		if err := channelGuard(channelName); err != nil {
+			return "", err
+		}
+		term := appendPattern.FindStringSubmatch(text)
+		def := repository.Definition{
+			Term:      term[1],
+			Meaning:   term[2],
+			Author:    fmt.Sprintf("%s!%s@telegram.bot", user.Username, user.Ident),
+			ChannelID: channelID,
+		}
+		err := handler.Db.Append(def)
+		if err != nil {
+			slog.Error("append error", "err", err)
+			return "", command.ErrInternalError
+		}
+
+		def, err = handler.Db.Get(def.Term, channelID)
+		if err != nil {
+			slog.Error("get after append error", "err", err)
+			return "", command.ErrInternalError
+		}
+		return fmt.Sprintf("[%s] = [%s]", def.Term, def.Meaning), nil
+	}
+
+	return "", command.ErrNextCommand
+}

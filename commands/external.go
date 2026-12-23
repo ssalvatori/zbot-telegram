@@ -3,12 +3,11 @@ package command
 import (
 	"os/exec"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"log/slog"
 
-	"github.com/ssalvatori/zbot-telegram/user"
+	"github.com/ssalvatori/zbot-telegram/repository"
 )
 
 // ExecCommand handler to exec.Command
@@ -30,7 +29,7 @@ func (handler *ExternalCommand) ShowHelp(args ...string) string { return Externa
 func (handler *ExternalCommand) ShowDescription() string        { return ExternalDescription }
 
 // ProcessText run command
-func (handler *ExternalCommand) ProcessText(text string, user user.User, channelID int, channelName string, private bool, isCommand bool) (string, error) {
+func (handler *ExternalCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
 
 	commandPattern := regexp.MustCompile(`^!([a-zA-Z0-9\_\-]+)([\s(\S*)]*)?`)
 
@@ -48,13 +47,13 @@ func (handler *ExternalCommand) ProcessText(text string, user user.User, channel
 			return "", nil
 		}
 
-		return handler.RunCommand(fullPathToBinary, user.Username, strconv.Itoa(user.Level), channelName, strings.TrimSpace(args[2])), nil
+		return handler.RunCommand(fullPathToBinary, user.Username, channelName, strings.TrimSpace(args[2])), nil
 
 	}
 	return "", nil
 }
 
-// RunCommand run external command, the bot is providing the following arguments <username> <level> <channelName> <command_arguments>
+// RunCommand run external command, the bot is providing the following arguments <username> <channelName> <command_arguments>
 func (handler *ExternalCommand) RunCommand(command string, args ...string) string {
 	cmd := ExecCommand(command, args...)
 	output, err := cmd.Output()
