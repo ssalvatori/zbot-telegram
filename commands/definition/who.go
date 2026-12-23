@@ -51,7 +51,7 @@ func (handler *WhoCommand) ProcessText(text string, user repository.User, channe
 		Item, err := handler.Db.Get(item.Term, channelID)
 		if err != nil {
 			if errors.Is(err, repository.ErrNotFound) {
-				return "", fmt.Errorf("definition [%s] not found", item.Term)
+				return fmt.Sprintf("Definition [%s] not found", item.Term), nil
 			}
 			slog.Error("who get error", "err", err)
 			return "", command.ErrInternalError

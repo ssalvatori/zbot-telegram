@@ -47,8 +47,17 @@ func TestWhoCommandNotFound(t *testing.T) {
 	whoCommand.Db = &repository.ZbotDatabaseMock{
 		NotFound: true,
 	}
-	_, err := whoCommand.ProcessText("!who foo", userTest, 0, "testchat", false, false)
-	assert.EqualError(t, err, "definition [foo] not found")
+	const (
+		input = "!who foo"
+		want  = "Definition [foo] not found"
+	)
+	result, err := whoCommand.ProcessText(input, userTest, 0, "testchat", false, false)
+	if err != nil {
+		t.Fatalf("WhoCommand.ProcessText(%q) error = %v, want nil", input, err)
+	}
+	if result != want {
+		t.Errorf("WhoCommand.ProcessText(%q) result = %q, want %q", input, result, want)
+	}
 }
 
 func TestWhoCommandError(t *testing.T) {

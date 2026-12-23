@@ -227,6 +227,19 @@ func TestMessageProcessing(t *testing.T) {
 	assert.Equal(t, "[arg1] - [otheruser message in reply-to]", result, "!learn with replayto")
 }
 
+func TestCmdProcessingWhoNotFound(t *testing.T) {
+	bot := newTestBot(&repository.ZbotDatabaseMock{NotFound: true})
+	msg := tele.Message{
+		Text:   "!who foo",
+		Sender: &tele.User{ID: 1, Username: "user"},
+	}
+
+	const want = "Definition [foo] not found"
+	if got := bot.cmdProcessing(msg, testChannel, false); got != want {
+		t.Errorf("cmdProcessing(%q) = %q, want %q", msg.Text, got, want)
+	}
+}
+
 func TestCmdProcessingForgetRequiresGlobalAdmin(t *testing.T) {
 	const adminID int64 = 42
 
