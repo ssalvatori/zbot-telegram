@@ -2,6 +2,8 @@
 
 This file provides instructions for AI coding agents to effectively work on this project.
 
+Each development should be done using `git worktree` creating them from the branch `update`.
+
 ## Development Process
 
 Use `Makefile` for common commands.
@@ -16,7 +18,7 @@ go test -race ./...
 
 - **Run tests with coverage**: To see a test coverage report:
 
-```bash 
+```bash
 go test -cover ./...
 ```
 
