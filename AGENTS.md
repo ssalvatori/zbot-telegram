@@ -4,6 +4,10 @@ This file provides instructions for AI coding agents to effectively work on this
 
 Each development should be done using `git worktree` creating them from the branch `update`.
 
+## Skills
+
+`go-documentation` -> For GoLang documentation
+
 ## Development Process
 
 Use `Makefile` for common commands.

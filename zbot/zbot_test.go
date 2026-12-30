@@ -10,9 +10,6 @@ import (
 	tele "gopkg.in/telebot.v4"
 )
 
-// testFlags is applied to every bot created with newTestBot. Tests mutate it before building.
-var testFlags Flags
-
 // testChannel is the resolved channel handed to cmdProcessing in tests.
 var testChannel = repository.Channel{ID: 1, TelegramID: -1, Name: "test_chat", DefinitionEnabled: true, ExternalEnabled: true}
 
@@ -21,7 +18,6 @@ func newTestBot(d repository.ZbotDatabase) *Bot {
 }
 
 func newTestBotWithConfig(d repository.ZbotDatabase, cfg Config) *Bot {
-	cfg.Flags = testFlags
 	cfg.IgnoreDuration = 300
 	b, err := New(cfg, d)
 	if err != nil {
@@ -206,8 +202,6 @@ func TestMessageProcessing(t *testing.T) {
 		File: "hola.db",
 	}
 
-	testFlags.Ignore = false
-
 	botMsg := tele.Message{Text: "!learn arg1",
 		Sender: &tele.User{
 			Username:  "ssalvatori",
@@ -296,13 +290,11 @@ func TestCmdProcessingLockRequiresGlobalAdmin(t *testing.T) {
 	}
 }
 
-func TestMessagesProcessingIgnoredUser(t *testing.T) {
+func TestFilterUpdateIgnoredUser(t *testing.T) {
 	dbMock := &repository.ZbotDatabaseMock{
 		File:       "hola.db",
 		IgnoreUser: true,
 	}
-
-	testFlags.Ignore = true
 
 	botMsg := tele.Message{Text: "!learn arg1",
 		Sender: &tele.User{
@@ -318,13 +310,12 @@ func TestMessagesProcessingIgnoredUser(t *testing.T) {
 		Chat: &tele.Chat{Type: "group", ID: -1, Title: "test_chat"},
 	}
 
-	result := newTestBot(dbMock).messagesProcessing(&botMsg)
-	assert.Equal(t, "", result, "!learn ignored")
+	update := tele.Update{Message: &botMsg}
+	assert.False(t, newTestBot(dbMock).filterUpdate(&update), "ignored user update is dropped")
 }
 
 func TestMessagesProcessingChannelNotFound(t *testing.T) {
 	dbMock := &repository.ZbotDatabaseMock{Error: true}
-	testFlags.Ignore = false
 
 	botMsg := tele.Message{
 		Text:   "!ping",
@@ -359,7 +350,6 @@ func TestMiddleware(t *testing.T) {
 
 func TestMessagesProcessingNoMatch(t *testing.T) {
 	dbMock := &repository.ZbotDatabaseMock{}
-	testFlags.Ignore = false
 
 	// Message text doesn't start with ! or ? → empty result
 	botMsg := tele.Message{

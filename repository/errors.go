@@ -17,4 +17,8 @@ var (
 	ErrUnsupportedEngine = errors.New("unsupported database engine")
 	// ErrTermCollisionLimit no unique term could be found within the retry limit
 	ErrTermCollisionLimit = errors.New("term collision retry limit reached")
+	// ErrInvalidUsername indicates that a Telegram username is invalid.
+	ErrInvalidUsername = errors.New("invalid username")
+	// ErrIgnoreNotFound indicates that no active ignore exists for a user and channel.
+	ErrIgnoreNotFound = errors.New("active ignore not found")
 )

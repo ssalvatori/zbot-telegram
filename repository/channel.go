@@ -13,6 +13,7 @@ type Channel struct {
 	Name              string
 	DefinitionEnabled bool  `gorm:"default:true"`
 	ExternalEnabled   bool  `gorm:"default:true"`
+	IgnoreEnabled     bool  `gorm:"default:true"`
 	CreatedAt         int64 `gorm:"autoCreateTime"`
 	Deactivate        bool  `gorm:"default:false"`
 	DeactivatedAt     int64
@@ -25,6 +26,7 @@ func NewChannel(chat tele.Chat) Channel {
 		TelegramID:        chat.ID,
 		DefinitionEnabled: true,
 		ExternalEnabled:   true,
+		IgnoreEnabled:     true,
 		Deactivate:        false,
 		DeactivatedAt:     0,
 	}
@@ -38,6 +40,7 @@ type ChannelRepository interface {
 	GetChannel(int64) (Channel, error)
 	DisableChannel(int64) (bool, error)
 	EnableChannel(int64) (bool, error)
+	SetIgnoreEnabled(int64, bool) (bool, error)
 	CheckIfChannelExist(int64) bool
 	TrackChannel(int64, string) error
 }

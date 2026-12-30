@@ -1,3 +1,4 @@
+// Package zbot wires configuration, Telegram updates, and command processing.
 package zbot
 
 import (
@@ -28,11 +29,6 @@ type ExternalModule struct {
 	Description string
 }
 
-// Flags feature toggles; false means the feature is disabled
-type Flags struct {
-	Ignore bool
-}
-
 // Config is everything the bot needs to run. Build it with ConfigFromFile or
 // fill it directly in tests.
 type Config struct {
@@ -40,9 +36,8 @@ type Config struct {
 	Token string
 	// ModulesPath Absolute path where the modules are located
 	ModulesPath string
-	// IgnoreDuration Ignore a user for this amount of seconds
+	// IgnoreDuration is deprecated; ignores always last 10 minutes.
 	IgnoreDuration int
-	Flags          Flags
 	// Modules list of extra modules
 	Modules []ExternalModule
 	// Channels pre-configured channels (the list grows as messages arrive)
@@ -60,7 +55,10 @@ var (
 	gitHash   = "undefined"
 )
 
-const defaultIgnoreDuration = 300
+const (
+	defaultIgnoreDuration        = 300
+	ignoreFeatureDisabledMessage = "Ignore Feature disable for this channel"
+)
 
 // commandPrefix matches messages that should be processed as bot commands (starting with ! or ?)
 var commandPrefix = regexp.MustCompile(`^[!?]`)
@@ -71,7 +69,6 @@ func LoadConfig(conf *Configuration) (Config, error) {
 		Token:          conf.Zbot.Token,
 		ModulesPath:    conf.Modules.Path,
 		IgnoreDuration: conf.Zbot.IgnoreDuration, //TODO: validate if this value is > 0, otherwise set to default defaultIgnoreDuration
-		Flags:          Flags{Ignore: conf.Zbot.Ignore},
 		Admins:         conf.Zbot.Admins,
 	}
 
@@ -158,6 +155,7 @@ func (b *Bot) buildBaseCommands() *command.CommandsList {
 	cl.Chain("help", &command.HelpCommand{Commands: cl})
 	cl.Chain("ping", &command.PingCommand{})
 	cl.Chain("version", &command.VersionCommand{GitHash: gitHash, Version: version, BuildTime: buildTime})
+	cl.Chain("ignore", &command.IgnoreCommand{Db: b.db, IsAdmin: b.IsAdmin})
 	return cl
 }
 
@@ -177,7 +175,6 @@ func (b *Bot) Run(ctx context.Context) error {
 	slog.Info("Loading zbot-telegram", "version", version, "buildTime", buildTime, "gitHash", gitHash)
 	slog.Info("Database", "engine", b.db.Engine(), "connection", b.db.GetConnectionInfo())
 	slog.Info("Modules", "path", b.cfg.ModulesPath)
-	slog.Info("Configuration Flags", "ignore", b.cfg.Flags.Ignore)
 
 	poller := &tele.LongPoller{Timeout: 10 * time.Second}
 
@@ -195,12 +192,6 @@ func (b *Bot) Run(ctx context.Context) error {
 		return fmt.Errorf("db init: %w", err)
 	}
 	defer b.db.Close()
-
-	// if b.cfg.Flags.Ignore {
-	// 	if err := b.db.UserCleanupIgnorelist(); err != nil {
-	// 		slog.Error("ignore list cleanup error", "err", err)
-	// 	}
-	// }
 
 	b.admins = b.setupAdministrators(tb)
 
@@ -417,16 +408,29 @@ func (b *Bot) handleMyChatMember(c tele.Context) error {
 	return nil
 }
 
-// filterUpdate is the poller middleware: drops spam messages
+// filterUpdate is the poller middleware that drops spam and ignored messages.
 func (b *Bot) filterUpdate(u *tele.Update) bool {
-	if u.Message == nil {
+	if u == nil {
 		return true
 	}
-
-	if strings.Contains(u.Message.Text, "spam") {
+	if u.Message != nil && strings.Contains(u.Message.Text, "spam") {
 		return false
 	}
 
+	messages := [...]*tele.Message{
+		u.Message,
+		u.EditedMessage,
+		u.ChannelPost,
+		u.EditedChannelPost,
+		u.BusinessMessage,
+		u.EditedBusinessMessage,
+		u.GuestMessage,
+	}
+	for _, message := range messages {
+		if message != nil && b.ignoreMessage(message) {
+			return false
+		}
+	}
 	return true
 }
 
@@ -479,11 +483,6 @@ func (b *Bot) messagesProcessing(message *tele.Message) string {
 		return ""
 	}
 
-	if b.ignoreMessage(username, channel.ID) {
-		slog.Debug("message ignored", "user", username)
-		return ""
-	}
-
 	// If the message is not a command, we don't process it.
 	if !commandPrefix.MatchString(message.Text) {
 		return ""
@@ -501,19 +500,46 @@ func (b *Bot) resolveChannel(chat *tele.Chat) (repository.Channel, error) {
 	return b.channelRepository.GetChannel(chat.ID)
 }
 
-// ignoreMessage check if the message should be ignore base on the username and channel, if the ignore flag is disable we don't ignore any messages.
-func (b *Bot) ignoreMessage(username string, channelID uint) bool {
-	if !b.cfg.Flags.Ignore {
-		slog.Debug("ignore flag is disabled, not ignoring messages")
+// ignoreMessage reports whether an update should be dropped before all handlers.
+func (b *Bot) ignoreMessage(message *tele.Message) bool {
+	if message == nil || message.Sender == nil || message.Chat == nil {
 		return false
 	}
-	return b.db.UserCheckIgnore(username, channelID)
+	if message.Chat.Type == "private" || b.IsAdmin(message.Sender.ID) {
+		return false
+	}
+
+	username, err := repository.ParseUsername(message.Sender.Username)
+	if err != nil {
+		return false
+	}
+	channel, err := b.resolveChannel(message.Chat)
+	if err != nil {
+		// New channels may not be registered until the next middleware runs.
+		return false
+	}
+	if !channel.IgnoreEnabled {
+		return false
+	}
+	ignored, err := b.db.CheckIgnore(username, channel.ID)
+	if err != nil {
+		// Fail open so a database error does not block all bot traffic.
+		slog.Error("check ignore error", "err", err, "channel_id", channel.ID)
+		return false
+	}
+	return ignored
 }
 
 // cmdProcessing runs a command message through the command chain.
 func (b *Bot) cmdProcessing(msg tele.Message, channel repository.Channel, private bool) string {
 
 	commandName := command.GetCommandName(msg.Text)
+	isIgnoreCommand := commandName == "ignore"
+	ignoreDisabled := isIgnoreCommand && !private && !channel.IgnoreEnabled
+	if ignoreDisabled {
+		slog.Debug("ignore feature disabled", "channel", channel.ID)
+		return ignoreFeatureDisabledMessage
+	}
 
 	// Check if the definition feature is enabled for this channel.
 	if command.IsDefinitionCommand(commandName) && !channel.DefinitionEnabled {

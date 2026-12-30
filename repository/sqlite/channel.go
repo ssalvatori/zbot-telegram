@@ -58,6 +58,7 @@ func (r *ChannelRepository) AddChannel(telegramID int64, name string) error {
 		Name:              name,
 		DefinitionEnabled: true,
 		ExternalEnabled:   true,
+		IgnoreEnabled:     true,
 	}).Error; err != nil {
 		return fmt.Errorf("add channel %d: %w", telegramID, err)
 	}
@@ -103,6 +104,44 @@ func (r *ChannelRepository) EnableChannel(channelID int64) (bool, error) {
 		return false, fmt.Errorf("enable channel %d: %w", channelID, err)
 	}
 	return true, nil
+}
+
+// SetIgnoreEnabled updates the channel flag and clears its ignore entries when disabling.
+func (d *Database) SetIgnoreEnabled(telegramID int64, enabled bool) (bool, error) {
+	if err := updateIgnoreEnabled(d.DB, telegramID, enabled); err != nil {
+		return false, fmt.Errorf("set ignore enabled for channel %d: %w", telegramID, err)
+	}
+	return true, nil
+}
+
+// SetIgnoreEnabled updates the channel flag and clears its ignore entries when disabling.
+func (r *ChannelRepository) SetIgnoreEnabled(telegramID int64, enabled bool) (bool, error) {
+	if err := updateIgnoreEnabled(r.db, telegramID, enabled); err != nil {
+		return false, fmt.Errorf("set ignore enabled for channel %d: %w", telegramID, err)
+	}
+	return true, nil
+}
+
+// updateIgnoreEnabled changes the flag and clears entries atomically when disabling.
+func updateIgnoreEnabled(db *gorm.DB, telegramID int64, enabled bool) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		var channel repository.Channel
+		if err := tx.Where("telegram_id = ?", telegramID).First(&channel).Error; err != nil {
+			return fmt.Errorf("get channel %d: %w", telegramID, err)
+		}
+		if err := tx.Model(&repository.Channel{}).
+			Where("id = ?", channel.ID).
+			Update("ignore_enabled", enabled).Error; err != nil {
+			return fmt.Errorf("update ignore enabled for channel %d: %w", telegramID, err)
+		}
+		if !enabled {
+			if err := tx.Where("channel_id = ?", channel.ID).
+				Delete(&repository.IgnoreList{}).Error; err != nil {
+				return fmt.Errorf("clear ignore list for channel %d: %w", telegramID, err)
+			}
+		}
+		return nil
+	})
 }
 
 // CheckIfChannelExist checks if a channel exists in the database

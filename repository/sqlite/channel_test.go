@@ -21,6 +21,7 @@ func TestDatabaseTrackChannel(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, chatID, ch.TelegramID)
 	assert.Equal(t, "initial-name", ch.Name)
+	assert.True(t, ch.IgnoreEnabled, "new channels default to ignore enabled")
 
 	// Second call updates the existing channel's name without error.
 	require.NoError(t, db.TrackChannel(chatID, "renamed-channel"))
@@ -28,4 +29,5 @@ func TestDatabaseTrackChannel(t *testing.T) {
 	ch, err = db.GetChannel(chatID)
 	require.NoError(t, err)
 	assert.Equal(t, "renamed-channel", ch.Name)
+	assert.True(t, ch.IgnoreEnabled, "tracking preserves the ignore setting")
 }
