@@ -15,7 +15,7 @@ type IgnoreList struct {
 type IgnoreListRepository interface {
 	IgnoreList(channelID uint) ([]IgnoreList, error)
 	CheckIgnore(username string, channelID uint) (bool, error)
-	IgnoreListAdd(ignore IgnoreList, duration time.Duration) (IgnoreList, error)
+	IgnoreListAdd(ignore IgnoreList, duration time.Duration) (IgnoreList, bool, error)
 	IgnoreListDelete(username string, channelID uint) error
 	IgnoreListClear(channelID uint) error
 	CleanupIgnoreList() error

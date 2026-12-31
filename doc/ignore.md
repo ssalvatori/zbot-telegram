@@ -5,15 +5,17 @@ The ignore feature can be enabled or disabled per channel through `Channel.Ignor
 ## Channel Configuration
 
 - If `IgnoreEnabled` is `true`, all ignore features are available for that channel.
-- If `IgnoreEnabled` is `false`, ignore enforcement is suspended and `!ignore` commands return `Ignore Feature disable for this channel`. Normal commands continue to work.
+- If `IgnoreEnabled` is `false`, ignore enforcement is suspended. Global administrators running `!ignore` get `Ignore Feature disable for this channel`; other users are still rejected. Normal commands continue to work.
 - Use `ChannelRepository.SetIgnoreEnabled` to change the setting. Disabling clears all ignore entries for that channel; re-enabling starts with an empty list.
 
 ## Message Handling
 
 - Each Telegram group or channel has its own ignore list. Private chats are not supported, and `!ignore` commands are not processed there.
+- Ignore enforcement and management require an identifiable Telegram user. Channel posts that Telegram sends without a user sender cannot be matched to an ignore entry or authorized as administrator commands.
 - Messages from an actively ignored user are dropped before any bot processing. This includes commands, external modules, learning, and all other handling; no response is sent.
-- Configured *zbot global administrators* are exempt from ignore lists, including when running ignore-management commands.
-- Ignore entries are persisted in the database and survive bot restarts. Expired entries stop applying immediately and are omitted from `!ignore list`.
+- Configured *zbot global administrators* and bot itself are exempt from ignore lists, including when running ignore-management commands.
+- The [SQLite ignore-list repository](../repository/sqlite/ignore_list.go) persists entries across bot restarts. Expired entries stop applying immediately and are omitted from `!ignore list`.
+- While the bot is running, a background worker removes expired entries from SQLite every hour.
 
 ## Ignored User Identity
 

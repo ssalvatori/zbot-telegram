@@ -135,10 +135,7 @@ func updateIgnoreEnabled(db *gorm.DB, telegramID int64, enabled bool) error {
 			return fmt.Errorf("update ignore enabled for channel %d: %w", telegramID, err)
 		}
 		if !enabled {
-			if err := tx.Where("channel_id = ?", channel.ID).
-				Delete(&repository.IgnoreList{}).Error; err != nil {
-				return fmt.Errorf("clear ignore list for channel %d: %w", telegramID, err)
-			}
+			return NewIgnoreListRepository(tx).IgnoreListClear(channel.ID)
 		}
 		return nil
 	})

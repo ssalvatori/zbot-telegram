@@ -46,12 +46,13 @@ func TestIgnoreListAddAndCheck(t *testing.T) {
 	now := time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
 	db := newIgnoreListTestDB(t, &now)
 
-	got, err := db.IgnoreListAdd(repository.IgnoreList{
+	got, extended, err := db.IgnoreListAdd(repository.IgnoreList{
 		Username:  "@Alice",
 		CreatedBy: "admin",
 		ChannelID: 1,
 	}, testIgnoreDuration)
 	require.NoError(t, err)
+	assert.False(t, extended)
 	assert.Equal(t, "alice", got.Username)
 	assert.Equal(t, "admin", got.CreatedBy)
 	assert.Equal(t, uint(1), got.ChannelID)
@@ -79,12 +80,13 @@ func TestIgnoreListAddExtendsLatestActiveAndConsolidatesLegacyRows(t *testing.T)
 	seedIgnoreList(t, db, repository.IgnoreList{Username: "alice", ChannelID: 1, ValidUntil: now.Add(10 * time.Minute).Unix()})
 	seedIgnoreList(t, db, repository.IgnoreList{Username: "alice", ChannelID: 2, ValidUntil: now.Add(30 * time.Minute).Unix()})
 
-	got, err := db.IgnoreListAdd(repository.IgnoreList{
+	got, extended, err := db.IgnoreListAdd(repository.IgnoreList{
 		Username:  "@ALICE",
 		CreatedBy: "newadmin",
 		ChannelID: 1,
 	}, testIgnoreDuration)
 	require.NoError(t, err)
+	assert.True(t, extended)
 	assert.Equal(t, now.Add(20*time.Minute).Unix(), got.ValidUntil)
 
 	var channelRows []repository.IgnoreList
@@ -109,8 +111,9 @@ func TestIgnoreListAddAfterExpiryStartsFresh(t *testing.T) {
 		ValidUntil: now.Add(-time.Second).Unix(),
 	})
 
-	got, err := db.IgnoreListAdd(repository.IgnoreList{Username: "alice", ChannelID: 1}, testIgnoreDuration)
+	got, extended, err := db.IgnoreListAdd(repository.IgnoreList{Username: "alice", ChannelID: 1}, testIgnoreDuration)
 	require.NoError(t, err)
+	assert.False(t, extended)
 	assert.Equal(t, now.Add(testIgnoreDuration).Unix(), got.ValidUntil)
 }
 
@@ -118,10 +121,10 @@ func TestIgnoreListAddRejectsInvalidInput(t *testing.T) {
 	now := time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
 	db := newIgnoreListTestDB(t, &now)
 
-	_, err := db.IgnoreListAdd(repository.IgnoreList{Username: "x", ChannelID: 1}, testIgnoreDuration)
+	_, _, err := db.IgnoreListAdd(repository.IgnoreList{Username: "x", ChannelID: 1}, testIgnoreDuration)
 	assert.ErrorIs(t, err, repository.ErrInvalidUsername)
 
-	_, err = db.IgnoreListAdd(repository.IgnoreList{Username: "alice", ChannelID: 1}, 0)
+	_, _, err = db.IgnoreListAdd(repository.IgnoreList{Username: "alice", ChannelID: 1}, 0)
 	assert.Error(t, err)
 
 	var count int64
@@ -200,7 +203,7 @@ func TestIgnoreListPersistsAcrossReopen(t *testing.T) {
 	first := NewDatabase(path)
 	first.now = func() time.Time { return now }
 	require.NoError(t, first.Init())
-	_, err := first.IgnoreListAdd(repository.IgnoreList{Username: "alice", ChannelID: 1}, testIgnoreDuration)
+	_, _, err := first.IgnoreListAdd(repository.IgnoreList{Username: "alice", ChannelID: 1}, testIgnoreDuration)
 	require.NoError(t, err)
 	first.Close()
 
@@ -225,7 +228,7 @@ func TestIgnoreListAddConcurrent(t *testing.T) {
 	var wg sync.WaitGroup
 	for range adds {
 		wg.Go(func() {
-			_, err := db.IgnoreListAdd(repository.IgnoreList{Username: "alice", ChannelID: 1}, testIgnoreDuration)
+			_, _, err := db.IgnoreListAdd(repository.IgnoreList{Username: "alice", ChannelID: 1}, testIgnoreDuration)
 			errCh <- err
 		})
 	}

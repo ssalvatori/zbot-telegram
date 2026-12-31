@@ -82,6 +82,7 @@ type Bot struct {
 	commands             *command.CommandsList           // List of commands the bot can run, including built-in and learned commands (chained list)
 	adminCmds            []command.CommandElement        // List of commands the bot can run for admins
 	admins               []Admin                         // List of bot administrators, loaded from configuration and verified at startup
+	botUser              *tele.User                      // Bot's own Telegram identity, populated from tb.Me in Run
 }
 
 // trackChannel is a helper method for the RegistryChannel middleware
@@ -144,7 +145,7 @@ func (b *Bot) buildBaseCommands() *command.CommandsList {
 	cl.Chain("help", &command.HelpCommand{Commands: cl})
 	cl.Chain("ping", &command.PingCommand{})
 	cl.Chain("version", &command.VersionCommand{GitHash: gitHash, Version: version, BuildTime: buildTime})
-	cl.Chain("ignore", &command.IgnoreCommand{Db: b.db, IsAdmin: b.IsAdmin})
+	cl.Chain("ignore", &command.IgnoreCommand{Db: b.db, IsAdmin: b.IsAdmin, IsExempt: b.isExemptFromIgnore})
 	return cl
 }
 
@@ -174,6 +175,7 @@ func (b *Bot) Run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("bot init: %w", err)
 	}
+	b.botUser = tb.Me
 	tb.Use(middleware.Logger())
 	tb.Use(zbotMiddleware.RegistryChannel(b.trackChannel))
 
@@ -201,11 +203,37 @@ func (b *Bot) Run(ctx context.Context) error {
 		tb.Start()
 	}()
 
+	cleanupDone := make(chan struct{})
+	go func() {
+		defer close(cleanupDone)
+		b.runIgnoreCleanup(ctx)
+	}()
+
 	<-ctx.Done()
 	slog.Info("Shutting down")
 	tb.Stop()
 	<-done
+	<-cleanupDone
 	return nil
+}
+
+func (b *Bot) runIgnoreCleanup(ctx context.Context) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if ctx.Err() != nil {
+				return
+			}
+			if err := b.db.CleanupIgnoreList(); err != nil {
+				slog.Error("clean up expired ignore entries", "err", err)
+			}
+		}
+	}
 }
 
 // cleanUpCommands removes all commands from the bot, so that we can set them again with the current configuration.
@@ -402,7 +430,8 @@ func (b *Bot) filterUpdate(u *tele.Update) bool {
 	if u == nil {
 		return true
 	}
-	if u.Message != nil && strings.Contains(u.Message.Text, "spam") {
+	if u.Message != nil && strings.Contains(u.Message.Text, "spam") &&
+		command.GetCommandName(u.Message.Text) != "ignore" {
 		return false
 	}
 
@@ -489,12 +518,43 @@ func (b *Bot) resolveChannel(chat *tele.Chat) (repository.Channel, error) {
 	return b.channelRepository.GetChannel(chat.ID)
 }
 
+// isBotSelf reports whether sender is the bot itself.
+func (b *Bot) isBotSelf(sender *tele.User) bool {
+	if sender == nil || b.botUser == nil {
+		return false
+	}
+	if b.botUser.ID != 0 && sender.ID == b.botUser.ID {
+		return true
+	}
+	if b.botUser.Username != "" && sender.Username != "" {
+		return strings.EqualFold(sender.Username, b.botUser.Username)
+	}
+	return false
+}
+
+// isExemptFromIgnore reports whether a username belongs to a global administrator or the bot itself.
+func (b *Bot) isExemptFromIgnore(username string) bool {
+	normalized := repository.NormalizeUsername(username)
+	if normalized == "" {
+		return false
+	}
+	if b.botUser != nil && repository.NormalizeUsername(b.botUser.Username) == normalized {
+		return true
+	}
+	for _, admin := range b.admins {
+		if repository.NormalizeUsername(admin.Username) == normalized {
+			return true
+		}
+	}
+	return false
+}
+
 // ignoreMessage reports whether an update should be dropped before all handlers.
 func (b *Bot) ignoreMessage(message *tele.Message) bool {
 	if message == nil || message.Sender == nil || message.Chat == nil {
 		return false
 	}
-	if message.Chat.Type == "private" || b.IsAdmin(message.Sender.ID) {
+	if message.Chat.Type == "private" || b.IsAdmin(message.Sender.ID) || b.isBotSelf(message.Sender) {
 		return false
 	}
 
@@ -524,10 +584,14 @@ func (b *Bot) cmdProcessing(msg tele.Message, channel repository.Channel, privat
 
 	commandName := command.GetCommandName(msg.Text)
 	isIgnoreCommand := commandName == "ignore"
-	ignoreDisabled := isIgnoreCommand && !private && !channel.IgnoreEnabled
-	if ignoreDisabled {
-		slog.Debug("ignore feature disabled", "channel", channel.ID)
-		return ignoreFeatureDisabledMessage
+	if isIgnoreCommand && !private {
+		if msg.Sender == nil || !b.IsAdmin(msg.Sender.ID) {
+			return "You are not an administrator"
+		}
+		if !channel.IgnoreEnabled {
+			slog.Debug("ignore feature disabled", "channel", channel.ID)
+			return ignoreFeatureDisabledMessage
+		}
 	}
 
 	// Check if the definition feature is enabled for this channel.
@@ -540,8 +604,8 @@ func (b *Bot) cmdProcessing(msg tele.Message, channel repository.Channel, privat
 
 	messageString := msg.Text
 
-	//When the mssage is a reply to another message, we need to get the message from ReplyTo.
-	if msg.ReplyTo != nil {
+	// When the message is a reply to another message, we need to get the message from ReplyTo.
+	if msg.ReplyTo != nil && !isIgnoreCommand {
 		if msg.ReplyTo.Sender != nil {
 			messageString = fmt.Sprintf("%s %s %s", messageString, msg.ReplyTo.Sender.Username, msg.ReplyTo.Text)
 		} else {

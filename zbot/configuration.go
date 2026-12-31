@@ -16,10 +16,9 @@ type Configuration struct {
 	Modules ConfigurationModules `yaml:"modules"`
 }
 
-// ConfigurationZbot contains the bot's token and feature settings.
+// ConfigurationZbot contains the bot's token and administrator settings.
 type ConfigurationZbot struct {
 	Token  string  `yaml:"token"`
-	Ignore bool    `yaml:"ignore"`
 	Admins []int64 `yaml:"admins"`
 }
 

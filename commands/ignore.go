@@ -28,8 +28,9 @@ var ignorePattern = regexp.MustCompile(`(?i)^!ignore(?:\s+(.*))?$`)
 
 // IgnoreCommand manages channel-scoped ignored users.
 type IgnoreCommand struct {
-	Db      repository.IgnoreListRepository
-	IsAdmin func(userID int64) bool
+	Db       repository.IgnoreListRepository
+	IsAdmin  func(userID int64) bool
+	IsExempt func(username string) bool
 }
 
 var _ zbotCommand = (*IgnoreCommand)(nil)
@@ -91,14 +92,20 @@ func (handler *IgnoreCommand) add(username string, createdBy string, channelID u
 	if err != nil {
 		return fmt.Sprintf("Invalid username %q", username), nil
 	}
+	if handler.IsExempt != nil && handler.IsExempt(normalized) {
+		return fmt.Sprintf("[@%s] cannot be ignored", normalized), nil
+	}
 
-	ignore, err := handler.Db.IgnoreListAdd(repository.IgnoreList{
+	ignore, extended, err := handler.Db.IgnoreListAdd(repository.IgnoreList{
 		Username:  normalized,
 		CreatedBy: createdBy,
 		ChannelID: channelID,
 	}, ignoreDuration)
 	if err != nil {
 		return "", ErrInternalError
+	}
+	if extended {
+		return fmt.Sprintf("[@%s] ignore extended until %s", ignore.Username, utils.ConvertToDateToUTC(ignore.ValidUntil)), nil
 	}
 	return fmt.Sprintf("[@%s] ignored until %s", ignore.Username, utils.ConvertToDateToUTC(ignore.ValidUntil)), nil
 }

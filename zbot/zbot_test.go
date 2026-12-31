@@ -1,8 +1,12 @@
 package zbot
 
 import (
+	"context"
 	"errors"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ssalvatori/zbot-telegram/repository"
@@ -288,6 +292,77 @@ func TestCmdProcessingLockRequiresGlobalAdmin(t *testing.T) {
 	}
 }
 
+type ignoreCleanupTestDB struct {
+	repository.ZbotDatabaseMock
+	calls atomic.Int32
+}
+
+func (db *ignoreCleanupTestDB) CleanupIgnoreList() error {
+	if db.calls.Add(1) == 1 {
+		return errors.New("temporary cleanup failure")
+	}
+	return nil
+}
+
+func TestRunIgnoreCleanup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := &ignoreCleanupTestDB{}
+		bot := newTestBot(db)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			bot.runIgnoreCleanup(ctx)
+		}()
+		synctest.Wait()
+
+		time.Sleep(time.Hour - time.Second)
+		synctest.Wait()
+		if got := db.calls.Load(); got != 0 {
+			t.Errorf("cleanup calls before the first hour = %d, want 0", got)
+		}
+
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if got := db.calls.Load(); got != 1 {
+			t.Errorf("cleanup calls after one hour = %d, want 1", got)
+		}
+
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if got := db.calls.Load(); got != 2 {
+			t.Errorf("cleanup calls after two hours despite the first failure = %d, want 2", got)
+		}
+
+		cancel()
+		synctest.Wait()
+		select {
+		case <-done:
+		default:
+			t.Error("cleanup worker did not stop after cancellation")
+		}
+	})
+}
+
+func TestFilterUpdateAllowsIgnoreCommandWithSpamInUsername(t *testing.T) {
+	const adminID = 42
+	db := &repository.ZbotDatabaseMock{}
+	bot := newTestBotWithConfig(db, Config{Admins: []int64{adminID}})
+	msg := &tele.Message{
+		Text:   "!ignore add @spammer",
+		Sender: &tele.User{ID: adminID, Username: "adminuser"},
+		Chat:   &tele.Chat{Type: tele.ChatGroup, ID: -1},
+	}
+
+	if !bot.filterUpdate(&tele.Update{Message: msg}) {
+		t.Fatal("filterUpdate dropped a valid ignore command")
+	}
+	if got := bot.messagesProcessing(msg); !strings.HasPrefix(got, "[@spammer] ignored until ") {
+		t.Errorf("messagesProcessing(%q) = %q, want confirmation for @spammer", msg.Text, got)
+	}
+}
+
 func TestFilterUpdateIgnoredUser(t *testing.T) {
 	dbMock := &repository.ZbotDatabaseMock{
 		File:       "hola.db",
@@ -310,6 +385,205 @@ func TestFilterUpdateIgnoredUser(t *testing.T) {
 
 	update := tele.Update{Message: &botMsg}
 	assert.False(t, newTestBot(dbMock).filterUpdate(&update), "ignored user update is dropped")
+}
+
+func TestFilterUpdateIgnoreRules(t *testing.T) {
+	const adminID int64 = 42
+	const botID int64 = 999
+	now := time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
+
+	tests := []struct {
+		name          string
+		ignoreEnabled bool
+		chatType      tele.ChatType
+		sender        *tele.User
+		wantPass      bool
+	}{
+		{
+			name:          "ignored user in enabled group is dropped",
+			ignoreEnabled: true,
+			chatType:      tele.ChatGroup,
+			sender:        &tele.User{ID: 7, Username: "alice"},
+			wantPass:      false,
+		},
+		{
+			name:          "disabled channel suspends enforcement",
+			ignoreEnabled: false,
+			chatType:      tele.ChatGroup,
+			sender:        &tele.User{ID: 7, Username: "alice"},
+			wantPass:      true,
+		},
+		{
+			name:          "global administrator is exempt",
+			ignoreEnabled: true,
+			chatType:      tele.ChatGroup,
+			sender:        &tele.User{ID: adminID, Username: "alice"},
+			wantPass:      true,
+		},
+		{
+			name:          "bot itself is exempt by ID",
+			ignoreEnabled: true,
+			chatType:      tele.ChatGroup,
+			sender:        &tele.User{ID: botID, Username: "alice"},
+			wantPass:      true,
+		},
+		{
+			name:          "bot itself is exempt by username",
+			ignoreEnabled: true,
+			chatType:      tele.ChatGroup,
+			sender:        &tele.User{ID: 0, Username: "Zbot_Official"},
+			wantPass:      true,
+		},
+		{
+			name:          "private chat is not ignored",
+			ignoreEnabled: true,
+			chatType:      tele.ChatPrivate,
+			sender:        &tele.User{ID: 7, Username: "alice"},
+			wantPass:      true,
+		},
+		{
+			name:          "user without username is not ignored by first name",
+			ignoreEnabled: true,
+			chatType:      tele.ChatGroup,
+			sender:        &tele.User{ID: 8, FirstName: "alice"},
+			wantPass:      true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dbMock := &repository.ZbotDatabaseMock{
+				Now: now,
+				Channel: repository.Channel{
+					ID:            1,
+					TelegramID:    -1,
+					Name:          "test_chat",
+					IgnoreEnabled: tt.ignoreEnabled,
+				},
+				UserIgnored: []repository.IgnoreList{
+					{Username: "alice", ChannelID: 1, ValidUntil: now.Add(10 * time.Minute).Unix()},
+					{Username: "zbot_official", ChannelID: 1, ValidUntil: now.Add(10 * time.Minute).Unix()},
+				},
+			}
+			bot := newTestBotWithConfig(dbMock, Config{Admins: []int64{adminID}})
+			bot.botUser = &tele.User{ID: botID, Username: "zbot_official"}
+
+			update := tele.Update{
+				Message: &tele.Message{
+					Text:   "!ping",
+					Sender: tt.sender,
+					Chat:   &tele.Chat{Type: tt.chatType, ID: -1, Title: "test_chat"},
+				},
+			}
+			assert.Equal(t, tt.wantPass, bot.filterUpdate(&update))
+		})
+	}
+}
+
+func TestCmdProcessingIgnoreDisabledChannel(t *testing.T) {
+	const adminID int64 = 42
+	disabledChannel := repository.Channel{
+		ID:                1,
+		TelegramID:        -1,
+		Name:              "test_chat",
+		DefinitionEnabled: true,
+		ExternalEnabled:   true,
+		IgnoreEnabled:     false,
+	}
+	bot := newTestBotWithConfig(&repository.ZbotDatabaseMock{}, Config{Admins: []int64{adminID}})
+
+	assert.Equal(t, ignoreFeatureDisabledMessage, bot.cmdProcessing(tele.Message{
+		Text:   "!ignore list",
+		Sender: &tele.User{ID: adminID, Username: "adminuser"},
+	}, disabledChannel, false))
+
+	assert.Equal(t, "You are not an administrator", bot.cmdProcessing(tele.Message{
+		Text:   "!ignore list",
+		Sender: &tele.User{ID: 7, Username: "regular"},
+	}, disabledChannel, false))
+
+	assert.Equal(t, "pong!!", bot.cmdProcessing(tele.Message{
+		Text:   "!ping",
+		Sender: &tele.User{ID: 7, Username: "regular"},
+	}, disabledChannel, false))
+
+	assert.Equal(t, "", bot.cmdProcessing(tele.Message{
+		Text:   "!ignore list",
+		Sender: &tele.User{ID: adminID, Username: "adminuser"},
+	}, disabledChannel, true))
+}
+
+func TestCmdProcessingIgnoreWithReplyTo(t *testing.T) {
+	const adminID int64 = 42
+	now := time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
+	dbMock := &repository.ZbotDatabaseMock{Now: now}
+	bot := newTestBotWithConfig(dbMock, Config{Admins: []int64{adminID}})
+	enabledChannel := repository.Channel{ID: 1, TelegramID: -1, Name: "test_chat", IgnoreEnabled: true}
+	reply := &tele.Message{
+		Text:   "some replied message",
+		Sender: &tele.User{Username: "otheruser"},
+	}
+
+	addRes := bot.cmdProcessing(tele.Message{
+		Text:    "!ignore add @Alice",
+		Sender:  &tele.User{ID: adminID, Username: "adminuser"},
+		ReplyTo: reply,
+	}, enabledChannel, false)
+	assert.Contains(t, addRes, "[@alice] ignored until")
+
+	listRes := bot.cmdProcessing(tele.Message{
+		Text:    "!ignore list",
+		Sender:  &tele.User{ID: adminID, Username: "adminuser"},
+		ReplyTo: reply,
+	}, enabledChannel, false)
+	assert.Contains(t, listRes, "- @alice - expires")
+
+	delRes := bot.cmdProcessing(tele.Message{
+		Text:    "!ignore del alice",
+		Sender:  &tele.User{ID: adminID, Username: "adminuser"},
+		ReplyTo: reply,
+	}, enabledChannel, false)
+	assert.Equal(t, "[@alice] removed from the ignore list", delRes)
+
+	clearRes := bot.cmdProcessing(tele.Message{
+		Text:    "!ignore remove-all",
+		Sender:  &tele.User{ID: adminID, Username: "adminuser"},
+		ReplyTo: reply,
+	}, enabledChannel, false)
+	assert.Equal(t, "Ignore list cleared for this channel.", clearRes)
+}
+
+func TestCmdProcessingIgnoreExemptUsersAndExtension(t *testing.T) {
+	const adminID int64 = 42
+	now := time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
+	dbMock := &repository.ZbotDatabaseMock{Now: now}
+	bot := newTestBotWithConfig(dbMock, Config{Admins: []int64{adminID}})
+	bot.admins = []Admin{{ID: adminID, Username: "AdminUser"}}
+	bot.botUser = &tele.User{ID: 999, Username: "ZbotSelf"}
+	enabledChannel := repository.Channel{ID: 1, TelegramID: -1, Name: "test_chat", IgnoreEnabled: true}
+
+	assert.Equal(t, "[@adminuser] cannot be ignored", bot.cmdProcessing(tele.Message{
+		Text:   "!ignore add @AdminUser",
+		Sender: &tele.User{ID: adminID, Username: "AdminUser"},
+	}, enabledChannel, false))
+
+	assert.Equal(t, "[@zbotself] cannot be ignored", bot.cmdProcessing(tele.Message{
+		Text:   "!ignore add zbotself",
+		Sender: &tele.User{ID: adminID, Username: "AdminUser"},
+	}, enabledChannel, false))
+	assert.Empty(t, dbMock.UserIgnored)
+
+	first := bot.cmdProcessing(tele.Message{
+		Text:   "!ignore add @Alice",
+		Sender: &tele.User{ID: adminID, Username: "AdminUser"},
+	}, enabledChannel, false)
+	assert.Contains(t, first, "[@alice] ignored until")
+
+	second := bot.cmdProcessing(tele.Message{
+		Text:   "!ignore add alice",
+		Sender: &tele.User{ID: adminID, Username: "AdminUser"},
+	}, enabledChannel, false)
+	assert.Contains(t, second, "[@alice] ignore extended until")
 }
 
 func TestMessagesProcessingChannelNotFound(t *testing.T) {

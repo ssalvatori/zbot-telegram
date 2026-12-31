@@ -105,6 +105,34 @@ func TestIgnoreCommandAdd(t *testing.T) {
 	assert.Equal(t, uint(7), db.AddedIgnore.ChannelID)
 }
 
+func TestIgnoreCommandAddExtendsActiveIgnore(t *testing.T) {
+	now := time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
+	db := &repository.ZbotDatabaseMock{Now: now}
+	handler := newTestIgnoreCommand(db)
+
+	first, err := handler.ProcessText("!ignore add @Alice", ignoreTestAdmin, 7, "channel", false, false)
+	require.NoError(t, err)
+	const duration = 10 * time.Minute
+	assert.Equal(t, fmt.Sprintf("[@alice] ignored until %s", utils.ConvertToDateToUTC(now.Add(duration).Unix())), first)
+
+	second, err := handler.ProcessText("!ignore add alice", ignoreTestAdmin, 7, "channel", false, false)
+	require.NoError(t, err)
+	assert.Equal(t, fmt.Sprintf("[@alice] ignore extended until %s", utils.ConvertToDateToUTC(now.Add(2*duration).Unix())), second)
+}
+
+func TestIgnoreCommandAddRejectsExemptUser(t *testing.T) {
+	db := &repository.ZbotDatabaseMock{}
+	handler := newTestIgnoreCommand(db)
+	handler.IsExempt = func(username string) bool {
+		return username == "zbot_self"
+	}
+
+	result, err := handler.ProcessText("!ignore add @Zbot_Self", ignoreTestAdmin, 1, "channel", false, false)
+	require.NoError(t, err)
+	assert.Equal(t, "[@zbot_self] cannot be ignored", result)
+	assert.Empty(t, db.UserIgnored)
+}
+
 func TestIgnoreCommandAddRejectsInvalidUsername(t *testing.T) {
 	for _, username := range []string{"x", "alice!", "@@alice"} {
 		t.Run(username, func(t *testing.T) {

@@ -209,16 +209,16 @@ func (d *ZbotDatabaseMock) partitionIgnoreLists(username string, channelID uint)
 }
 
 // IgnoreListAdd mock creates or extends an ignore using the mock clock.
-func (d *ZbotDatabaseMock) IgnoreListAdd(ignore IgnoreList, duration time.Duration) (IgnoreList, error) {
+func (d *ZbotDatabaseMock) IgnoreListAdd(ignore IgnoreList, duration time.Duration) (IgnoreList, bool, error) {
 	if d.Error {
-		return IgnoreList{}, errors.New("mock")
+		return IgnoreList{}, false, errors.New("mock")
 	}
 	normalized, err := ParseUsername(ignore.Username)
 	if err != nil {
-		return IgnoreList{}, err
+		return IgnoreList{}, false, err
 	}
 	if duration <= 0 {
-		return IgnoreList{}, errors.New("ignore duration must be positive")
+		return IgnoreList{}, false, errors.New("ignore duration must be positive")
 	}
 
 	now := d.currentTime()
@@ -230,7 +230,8 @@ func (d *ZbotDatabaseMock) IgnoreListAdd(ignore IgnoreList, duration time.Durati
 			latestActive = item.ValidUntil
 		}
 	}
-	if latestActive > 0 {
+	extended := latestActive > 0
+	if extended {
 		validUntil = time.Unix(latestActive, 0).Add(duration).Unix()
 	}
 
@@ -244,7 +245,7 @@ func (d *ZbotDatabaseMock) IgnoreListAdd(ignore IgnoreList, duration time.Durati
 	d.UserIgnored = append(remaining, result)
 	d.AddedIgnore = result
 	d.IgnoreDuration = duration
-	return result, nil
+	return result, extended, nil
 }
 
 // IgnoreListDelete mock removes an active ignore for a username and channel.

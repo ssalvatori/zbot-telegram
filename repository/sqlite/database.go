@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"sort"
 	"time"
 
 	"github.com/ssalvatori/zbot-telegram/repository"
@@ -20,6 +19,7 @@ type Database struct {
 	DB   *gorm.DB
 	File string
 	*DefinitionRepository
+	*IgnoreListRepository
 	now func() time.Time
 }
 
@@ -126,167 +126,8 @@ func (d *Database) Init() error {
 
 	d.DB = db
 	d.DefinitionRepository = NewDefinitionRepository(db)
+	d.IgnoreListRepository = NewIgnoreListRepository(db)
 
-	return nil
-}
-
-// IgnoreList returns active ignores for a channel, consolidated by username.
-func (d *Database) IgnoreList(channelID uint) ([]repository.IgnoreList, error) {
-	ignoredUsers := []repository.IgnoreList{}
-	now := d.currentTime().Unix()
-	if err := d.DB.Model(&repository.IgnoreList{}).
-		Where("channel_id = ?", channelID).
-		Where("valid_until > ?", now).
-		Find(&ignoredUsers).Error; err != nil {
-		return nil, fmt.Errorf("ignore list query: %w", err)
-	}
-	return consolidateIgnoreLists(ignoredUsers), nil
-}
-
-func consolidateIgnoreLists(ignoredUsers []repository.IgnoreList) []repository.IgnoreList {
-	byUsername := make(map[string]repository.IgnoreList, len(ignoredUsers))
-	for _, ignore := range ignoredUsers {
-		username := repository.NormalizeUsername(ignore.Username)
-		if username == "" {
-			continue
-		}
-		current, exists := byUsername[username]
-		if !exists || ignore.ValidUntil > current.ValidUntil {
-			ignore.Username = username
-			byUsername[username] = ignore
-		}
-	}
-
-	result := make([]repository.IgnoreList, 0, len(byUsername))
-	for _, ignore := range byUsername {
-		result = append(result, ignore)
-	}
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].ValidUntil == result[j].ValidUntil {
-			return result[i].Username < result[j].Username
-		}
-		return result[i].ValidUntil < result[j].ValidUntil
-	})
-	return result
-}
-
-// CheckIgnore reports whether a user has an active ignore in a channel.
-func (d *Database) CheckIgnore(username string, channelID uint) (bool, error) {
-	normalized, err := repository.ParseUsername(username)
-	if err != nil {
-		return false, fmt.Errorf("check ignore username: %w", err)
-	}
-
-	var count int64
-	now := d.currentTime().Unix()
-	if err := d.DB.Model(&repository.IgnoreList{}).
-		Where("username = ? COLLATE NOCASE", normalized).
-		Where("channel_id = ?", channelID).
-		Where("valid_until > ?", now).
-		Count(&count).Error; err != nil {
-		return false, fmt.Errorf("check ignore query: %w", err)
-	}
-	return count > 0, nil
-}
-
-// IgnoreListAdd creates an ignore or extends the latest active expiry.
-func (d *Database) IgnoreListAdd(ignore repository.IgnoreList, duration time.Duration) (repository.IgnoreList, error) {
-	username, err := repository.ParseUsername(ignore.Username)
-	if err != nil {
-		return repository.IgnoreList{}, fmt.Errorf("add ignore username: %w", err)
-	}
-	if duration <= 0 {
-		return repository.IgnoreList{}, errors.New("ignore duration must be positive")
-	}
-
-	now := d.currentTime()
-	var result repository.IgnoreList
-	err = d.DB.Transaction(func(tx *gorm.DB) error {
-		var existing []repository.IgnoreList
-		if err := tx.Where("channel_id = ? AND username = ? COLLATE NOCASE", ignore.ChannelID, username).
-			Find(&existing).Error; err != nil {
-			return fmt.Errorf("find existing ignore: %w", err)
-		}
-
-		validUntil := now.Add(duration).Unix()
-		var latestActive int64
-		for _, item := range existing {
-			if item.ValidUntil > now.Unix() && item.ValidUntil > latestActive {
-				latestActive = item.ValidUntil
-			}
-		}
-		if latestActive > 0 {
-			validUntil = time.Unix(latestActive, 0).Add(duration).Unix()
-		}
-
-		if err := tx.Where("channel_id = ? AND username = ? COLLATE NOCASE", ignore.ChannelID, username).
-			Delete(&repository.IgnoreList{}).Error; err != nil {
-			return fmt.Errorf("consolidate ignore rows: %w", err)
-		}
-
-		result = repository.IgnoreList{
-			Username:   username,
-			CreatedAt:  now.Unix(),
-			ValidUntil: validUntil,
-			CreatedBy:  ignore.CreatedBy,
-			ChannelID:  ignore.ChannelID,
-		}
-		if err := tx.Create(&result).Error; err != nil {
-			return fmt.Errorf("create ignore: %w", err)
-		}
-		return nil
-	})
-	if err != nil {
-		return repository.IgnoreList{}, fmt.Errorf("add ignore: %w", err)
-	}
-	return result, nil
-}
-
-// IgnoreListDelete removes all rows for an active username and channel ignore.
-func (d *Database) IgnoreListDelete(username string, channelID uint) error {
-	normalized, err := repository.ParseUsername(username)
-	if err != nil {
-		return fmt.Errorf("delete ignore username: %w", err)
-	}
-
-	now := d.currentTime().Unix()
-	err = d.DB.Transaction(func(tx *gorm.DB) error {
-		var count int64
-		if err := tx.Model(&repository.IgnoreList{}).
-			Where("channel_id = ? AND username = ? COLLATE NOCASE", channelID, normalized).
-			Where("valid_until > ?", now).
-			Count(&count).Error; err != nil {
-			return fmt.Errorf("find active ignore: %w", err)
-		}
-		if count == 0 {
-			return repository.ErrIgnoreNotFound
-		}
-		if err := tx.Where("channel_id = ? AND username = ? COLLATE NOCASE", channelID, normalized).
-			Delete(&repository.IgnoreList{}).Error; err != nil {
-			return fmt.Errorf("delete ignore rows: %w", err)
-		}
-		return nil
-	})
-	if err != nil {
-		return fmt.Errorf("delete ignore: %w", err)
-	}
-	return nil
-}
-
-// IgnoreListClear removes every ignore row for a channel.
-func (d *Database) IgnoreListClear(channelID uint) error {
-	if err := d.DB.Where("channel_id = ?", channelID).Delete(&repository.IgnoreList{}).Error; err != nil {
-		return fmt.Errorf("clear ignore list: %w", err)
-	}
-	return nil
-}
-
-// CleanupIgnoreList removes expired entries from the ignore list.
-func (d *Database) CleanupIgnoreList() error {
-	now := d.currentTime().Unix()
-	if err := d.DB.Where("valid_until <= ?", now).Delete(&repository.IgnoreList{}).Error; err != nil {
-		return fmt.Errorf("ignore cleanup: %w", err)
-	}
 	return nil
 }
 
