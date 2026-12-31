@@ -25,7 +25,7 @@ The ignore feature can be enabled or disabled per channel through `Channel.Ignor
 
 ## Duration and Expiry
 
-- Every ignore has a fixed duration of **10 minutes (600 seconds)**. The legacy `ignore_duration` configuration setting does not change this duration.
+- Every ignore has a fixed duration of **10 minutes (600 seconds)**.
 - A new ignore expires 10 minutes after it is created.
 - Adding a user who is already actively ignored in the same channel extends the current expiry by another 10 minutes.
 - Adding a user whose previous ignore has expired creates a new 10-minute ignore.

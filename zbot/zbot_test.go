@@ -18,7 +18,6 @@ func newTestBot(d repository.ZbotDatabase) *Bot {
 }
 
 func newTestBotWithConfig(d repository.ZbotDatabase, cfg Config) *Bot {
-	cfg.IgnoreDuration = 300
 	b, err := New(cfg, d)
 	if err != nil {
 		panic(err)
@@ -33,7 +32,6 @@ func TestNew(t *testing.T) {
 	b, err := New(Config{}, &repository.ZbotDatabaseMock{})
 	assert.NoError(t, err)
 	assert.NotEmpty(t, b.cfg.ModulesPath, "default modules path applied")
-	assert.Equal(t, 300, b.cfg.IgnoreDuration, "default ignore duration applied")
 	assert.NotNil(t, b.commands, "command chain built once at construction")
 }
 

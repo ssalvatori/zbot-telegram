@@ -9,8 +9,6 @@ import (
 	"github.com/ssalvatori/zbot-telegram/repository"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gormsqlite "gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 const testIgnoreDuration = 10 * time.Minute
@@ -29,52 +27,18 @@ func seedIgnoreList(t *testing.T, db *Database, ignore repository.IgnoreList) {
 	require.NoError(t, db.DB.Create(&ignore).Error)
 }
 
-func TestIgnoreListPreservesTableName(t *testing.T) {
+func TestIgnoreListUsesDefaultTableNameAndIndex(t *testing.T) {
 	now := time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
 	db := newIgnoreListTestDB(t, &now)
 
 	var tables []string
 	require.NoError(t, db.DB.Raw("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('user_ignores', 'ignore_lists')").Scan(&tables).Error)
-	assert.Equal(t, []string{"user_ignores"}, tables)
-}
-
-func TestIgnoreListMigrationPreservesDataAndIndex(t *testing.T) {
-	now := time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
-	path := filepath.Join(t.TempDir(), "ignore.db")
-	legacyDB, err := gorm.Open(gormsqlite.Open(path), &gorm.Config{})
-	require.NoError(t, err)
-	sqlDB, err := legacyDB.DB()
-	require.NoError(t, err)
-	defer func() { _ = sqlDB.Close() }()
-
-	require.NoError(t, legacyDB.Exec(`CREATE TABLE user_ignores (
-		username text,
-		created_at integer,
-		valid_until integer,
-		created_by text,
-		channel_id integer
-	)`).Error)
-	require.NoError(t, legacyDB.Exec(`CREATE INDEX idx_user_ignore_channel_username
-		ON user_ignores (channel_id, username)`).Error)
-	require.NoError(t, legacyDB.Exec(`INSERT INTO user_ignores
-		(username, created_at, valid_until, created_by, channel_id)
-		VALUES (?, ?, ?, ?, ?)`, "alice", now.Unix(), now.Add(time.Minute).Unix(), "admin", 1).Error)
-	require.NoError(t, sqlDB.Close())
-
-	db := NewDatabase(path)
-	db.now = func() time.Time { return now }
-	require.NoError(t, db.Init())
-	t.Cleanup(db.Close)
-
-	ignored, err := db.CheckIgnore("alice", 1)
-	require.NoError(t, err)
-	assert.True(t, ignored, "the legacy row remains active after migration")
+	assert.Equal(t, []string{"ignore_lists"}, tables)
 
 	var indexes []string
 	require.NoError(t, db.DB.Raw(`SELECT name FROM sqlite_master
-		WHERE type = 'index' AND tbl_name = 'user_ignores'
-		AND name IN ('idx_user_ignore_channel_username', 'idx_ignore_list_channel_username')
-		ORDER BY name`).Scan(&indexes).Error)
+		WHERE type = 'index' AND tbl_name = 'ignore_lists'
+		AND name = 'idx_ignore_list_channel_username'`).Scan(&indexes).Error)
 	assert.Equal(t, []string{"idx_ignore_list_channel_username"}, indexes)
 }
 

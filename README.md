@@ -43,8 +43,6 @@ You **must** set the **ZBOT_CONFIG_FILE** environment variable with the path to 
 ```yaml
 zbot:
   token: <TELEGRAM_TOKEN>
-  ignore_duration: 300
-  ignore: true
 db:
   engine: sqlite
   file: path_to_sqlite_file.db
@@ -95,8 +93,6 @@ The configuration file contains the bot settings, database connection, administr
 ```yaml
 zbot:
   token: <TELEGRAM_TOKEN>
-  ignore_duration: 300
-  ignore: true
   admins: # List of bot administrators' Telegram user IDs
     - 123456789
     - 987654321

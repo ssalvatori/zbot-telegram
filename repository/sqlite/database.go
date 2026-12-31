@@ -124,12 +124,6 @@ func (d *Database) Init() error {
 		}
 	}
 
-	// AutoMigrate creates the replacement index before the legacy index is dropped.
-	if err := db.Exec("DROP INDEX IF EXISTS idx_user_ignore_channel_username").Error; err != nil {
-		_ = sqlDB.Close()
-		return fmt.Errorf("migrate ignore list index: %w", err)
-	}
-
 	d.DB = db
 	d.DefinitionRepository = NewDefinitionRepository(db)
 

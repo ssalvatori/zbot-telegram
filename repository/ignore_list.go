@@ -11,11 +11,6 @@ type IgnoreList struct {
 	ChannelID  uint `gorm:"index:idx_ignore_list_channel_username"`
 }
 
-// TableName preserves the existing user_ignores table after the model rename.
-func (IgnoreList) TableName() string {
-	return "user_ignores"
-}
-
 // IgnoreListRepository defines persistence operations for ignored users.
 type IgnoreListRepository interface {
 	IgnoreList(channelID uint) ([]IgnoreList, error)

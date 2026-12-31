@@ -96,9 +96,10 @@ func TestIgnoreCommandAdd(t *testing.T) {
 
 	result, err := handler.ProcessText("!ignore add @Alice", ignoreTestAdmin, 7, "channel", false, false)
 	require.NoError(t, err)
-	want := fmt.Sprintf("[@alice] ignored until %s", utils.ConvertToDateToUTC(now.Add(ignoreDuration).Unix()))
+	const duration = 10 * time.Minute
+	want := fmt.Sprintf("[@alice] ignored until %s", utils.ConvertToDateToUTC(now.Add(duration).Unix()))
 	assert.Equal(t, want, result)
-	assert.Equal(t, ignoreDuration, db.IgnoreDuration)
+	assert.Equal(t, duration, db.IgnoreDuration)
 	assert.Equal(t, "alice", db.AddedIgnore.Username)
 	assert.Equal(t, ignoreTestAdmin.Username, db.AddedIgnore.CreatedBy)
 	assert.Equal(t, uint(7), db.AddedIgnore.ChannelID)

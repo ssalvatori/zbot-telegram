@@ -36,8 +36,6 @@ type Config struct {
 	Token string
 	// ModulesPath Absolute path where the modules are located
 	ModulesPath string
-	// IgnoreDuration is deprecated; ignores always last 10 minutes.
-	IgnoreDuration int
 	// Modules list of extra modules
 	Modules []ExternalModule
 	// Channels pre-configured channels (the list grows as messages arrive)
@@ -55,10 +53,7 @@ var (
 	gitHash   = "undefined"
 )
 
-const (
-	defaultIgnoreDuration        = 300
-	ignoreFeatureDisabledMessage = "Ignore Feature disable for this channel"
-)
+const ignoreFeatureDisabledMessage = "Ignore Feature disable for this channel"
 
 // commandPrefix matches messages that should be processed as bot commands (starting with ! or ?)
 var commandPrefix = regexp.MustCompile(`^[!?]`)
@@ -66,10 +61,9 @@ var commandPrefix = regexp.MustCompile(`^[!?]`)
 // LoadConfig maps the on-disk configuration into a Config.
 func LoadConfig(conf *Configuration) (Config, error) {
 	cfg := Config{
-		Token:          conf.Zbot.Token,
-		ModulesPath:    conf.Modules.Path,
-		IgnoreDuration: conf.Zbot.IgnoreDuration, //TODO: validate if this value is > 0, otherwise set to default defaultIgnoreDuration
-		Admins:         conf.Zbot.Admins,
+		Token:       conf.Zbot.Token,
+		ModulesPath: conf.Modules.Path,
+		Admins:      conf.Zbot.Admins,
 	}
 
 	if err := mapstructure.Decode(conf.Modules.List, &cfg.Modules); err != nil {
@@ -103,11 +97,6 @@ func New(cfg Config, database repository.ZbotDatabase) (*Bot, error) {
 	}
 	if cfg.ModulesPath == "" {
 		cfg.ModulesPath = utils.GetCurrentDirectory() + "/../modules/"
-	}
-
-	//TODO:: this can be remove when the validation is done in while loading the configuration file.
-	if cfg.IgnoreDuration <= 0 {
-		cfg.IgnoreDuration = defaultIgnoreDuration
 	}
 
 	// The command package still keeps these as globals; this is the only place we set them.
