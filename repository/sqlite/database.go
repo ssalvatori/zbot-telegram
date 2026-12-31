@@ -1,3 +1,4 @@
+// Package sqlite provides the SQLite repository implementation.
 package sqlite
 
 import (
@@ -18,11 +19,20 @@ type Database struct {
 	DB   *gorm.DB
 	File string
 	*DefinitionRepository
+	*IgnoreListRepository
+	now func() time.Time
 }
 
 // NewDatabase creates a new SQLite database instance
 func NewDatabase(file string) *Database {
-	return &Database{File: file}
+	return &Database{File: file, now: time.Now}
+}
+
+func (d *Database) currentTime() time.Time {
+	if d.now != nil {
+		return d.now()
+	}
+	return time.Now()
 }
 
 func newGORMLogger(applicationLogger *slog.Logger) logger.Interface {
@@ -67,9 +77,7 @@ func (d *Database) Init() error {
 	db, err := gorm.Open(sqlite.Open(d.File), &gorm.Config{
 		Logger:         newGORMLogger(slog.Default()),
 		TranslateError: true,
-		NowFunc: func() time.Time {
-			return time.Now()
-		},
+		NowFunc:        d.currentTime,
 	})
 
 	if err != nil {
@@ -99,60 +107,27 @@ func (d *Database) Init() error {
 		}
 	}
 
-	err = db.AutoMigrate(&repository.Definition{}, &repository.Channel{})
+	hasIgnoreEnabledColumn := db.Migrator().HasColumn(&repository.Channel{}, "IgnoreEnabled")
+	err = db.AutoMigrate(&repository.Definition{}, &repository.Channel{}, &repository.IgnoreList{})
 	if err != nil {
 		_ = sqlDB.Close()
 		return fmt.Errorf("migrate schema: %w", err)
 	}
 
+	if !hasIgnoreEnabledColumn {
+		// Channels created before this flag existed start with ignore enforcement enabled.
+		if err := db.Model(&repository.Channel{}).
+			Where("ignore_enabled = ? OR ignore_enabled IS NULL", false).
+			Update("ignore_enabled", true).Error; err != nil {
+			_ = sqlDB.Close()
+			return fmt.Errorf("backfill ignore enabled: %w", err)
+		}
+	}
+
 	d.DB = db
 	d.DefinitionRepository = NewDefinitionRepository(db)
+	d.IgnoreListRepository = NewIgnoreListRepository(db)
 
-	return nil
-}
-
-// UserIgnoreList returns users currently on the ignore list
-func (d *Database) UserIgnoreList() ([]repository.UserIgnore, error) {
-	ignoredUsers := []repository.UserIgnore{}
-	now := time.Now().Unix()
-	if err := d.DB.Model(&repository.UserIgnore{}).Where("valid_until > ?", now).Order("created_at desc").Find(&ignoredUsers).Error; err != nil {
-		return nil, fmt.Errorf("ignore list query: %w", err)
-	}
-	return ignoredUsers, nil
-}
-
-// UserCheckIgnore returns true if the user is currently on the ignore list
-func (d *Database) UserCheckIgnore(username string, channelID uint) bool {
-	var count int64
-	now := time.Now().Unix()
-	if err := d.DB.Model(&repository.UserIgnore{}).Where("username = ? COLLATE NOCASE", username).Where("channel_id = ?", channelID).Where("valid_until > ?", now).Count(&count).Error; err != nil {
-		slog.Error("check ignore query error", "err", err)
-		return false
-	}
-	return count > 0
-}
-
-// UserIgnoreInsert adds a user to the ignore list
-func (d *Database) UserIgnoreInsert(username string, durationSeconds int, createdBy string, channelID uint) error {
-	ignore := repository.UserIgnore{
-		Username:   username,
-		ValidUntil: time.Now().Add(time.Duration(durationSeconds) * time.Second).Unix(),
-		CreatedBy:  createdBy,
-		ChannelID:  channelID,
-	}
-
-	if err := d.DB.Create(&ignore).Error; err != nil {
-		return fmt.Errorf("ignore insert: %w", err)
-	}
-	return nil
-}
-
-// UserCleanupIgnorelist removes expired entries from the ignore list
-func (d *Database) UserCleanupIgnorelist() error {
-	now := time.Now().Unix()
-	if err := d.DB.Where("valid_until < ?", now).Delete(&repository.UserIgnore{}).Error; err != nil {
-		return fmt.Errorf("ignore cleanup: %w", err)
-	}
 	return nil
 }
 
@@ -163,6 +138,7 @@ func (d *Database) AddChannel(telegramID int64, name string) error {
 		Name:              name,
 		DefinitionEnabled: true,
 		ExternalEnabled:   true,
+		IgnoreEnabled:     true,
 	}).Error; err != nil {
 		return fmt.Errorf("add channel %d: %w", telegramID, err)
 	}

@@ -10,6 +10,6 @@ type ZbotDatabase interface {
 	Close()
 
 	DefinitionRepository
-	UserIgnoreRepository
+	IgnoreListRepository
 	ChannelRepository
 }

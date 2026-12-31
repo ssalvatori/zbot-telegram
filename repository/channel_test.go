@@ -64,6 +64,7 @@ func TestNewChannel(t *testing.T) {
 			assert.Equal(t, tt.wantName, ch.Name, "Name should be lowercased")
 			assert.True(t, ch.DefinitionEnabled, "DefinitionEnabled should default to true")
 			assert.True(t, ch.ExternalEnabled, "ExternalEnabled should default to true")
+			assert.True(t, ch.IgnoreEnabled, "IgnoreEnabled should default to true")
 			assert.False(t, ch.Deactivate, "Deactivate should default to false")
 			assert.Equal(t, int64(0), ch.DeactivatedAt, "DeactivatedAt should be zero")
 			assert.Equal(t, int64(0), ch.CreatedAt, "CreatedAt should be zero before persistence")
@@ -76,5 +77,6 @@ func TestNewChannelDefaults(t *testing.T) {
 
 	assert.True(t, ch.DefinitionEnabled, "DefinitionEnabled defaults to true")
 	assert.True(t, ch.ExternalEnabled, "ExternalEnabled defaults to true")
+	assert.True(t, ch.IgnoreEnabled, "IgnoreEnabled defaults to true")
 	assert.False(t, ch.Deactivate, "Deactivate defaults to false")
 }
