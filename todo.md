@@ -94,12 +94,12 @@ This document captures actionable recommendations for `zbot-telegram` based on G
 - [ ] `P3-03` **Add nil-safety tests for Telegram update edge cases** ([`zbot/zbot_test.go`](./zbot/zbot_test.go), [`user/user_test.go`](./user/user_test.go)): Test updates with `Sender == nil`, `Chat == nil`, and `ReplyTo.Sender == nil`.
 
 ### CI/CD & Tooling
-- [ ] `P3-04` **Add linting, formatting, and vulnerability scanning to GitHub Actions** ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)):
+- [x] `P3-04` **Add linting, formatting, and vulnerability scanning to GitHub Actions** ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)):
   - Add `gofmt` check, `go vet ./...`, `golangci-lint` (via `golangci/golangci-lint-action`), and `govulncheck ./...` steps to match `Makefile` targets (`lint`, `verify`, `security`).
   - Add explicit least-privilege `permissions: { contents: read }` to the workflow.
   - Ensure `codecov/test-results-action` receives a generated JUnit XML file (e.g., via `gotestsum --junitfile`).
-- [ ] `P3-05` **Add a `.golangci.yml` configuration file**: Pin enabled linters (`errcheck`, `govet`, `staticcheck`, `unused`, `ineffassign`, `gocritic`, `misspell`, `errorlint`, `gosec`, `bodyclose`) so local `make verify` and CI enforce identical standards.
-- [ ] `P3-06` **Stabilize dependencies in `go.mod`** ([`go.mod`](./go.mod)): Remove the commented-out `gopkg.in/telebot.v4` line and upgrade from `v4.0.0-beta.10` to a stable release when available.
+- [x] `P3-05` **Add a `.golangci.yml` configuration file**: Pin enabled linters (`errcheck`, `govet`, `staticcheck`, `unused`, `ineffassign`, `gocritic`, `misspell`, `errorlint`, `gosec`, `bodyclose`) so local `make verify` and CI enforce identical standards.
+- [x] `P3-06` **Stabilize dependencies in `go.mod`** ([`go.mod`](./go.mod)): Remove the commented-out `gopkg.in/telebot.v4` line and upgrade from `v4.0.0-beta.10` to a stable release when available.
 
 ### Docker & Releases
 - [ ] `P3-07` **Harden and optimize [`Dockerfile`](./Dockerfile)**:
