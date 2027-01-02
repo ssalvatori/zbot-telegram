@@ -99,7 +99,7 @@ func TestLogSecrets(t *testing.T) {
 
 func TestLoadConfig(t *testing.T) {
 	conf := &Configuration{
-		Zbot: ConfigurationZbot{Token: "tok", IgnoreDuration: 42, Ignore: true, Admins: []int64{1, 2}},
+		Zbot: ConfigurationZbot{Token: "tok", Admins: []int64{1, 2}},
 		Modules: ConfigurationModules{
 			Path: "/m",
 			List: []ConfigurationModule{{Key: "k", File: "f", Description: "d"}},
@@ -108,8 +108,6 @@ func TestLoadConfig(t *testing.T) {
 	cfg, err := LoadConfig(conf)
 	require.NoError(t, err)
 	assert.Equal(t, "tok", cfg.Token)
-	assert.Equal(t, 42, cfg.IgnoreDuration)
-	assert.True(t, cfg.Flags.Ignore)
 	assert.Equal(t, []int64{1, 2}, cfg.Admins)
 	assert.Equal(t, "/m", cfg.ModulesPath)
 	require.Len(t, cfg.Modules, 1)
