@@ -2,10 +2,13 @@
 package repository
 
 import (
+	"regexp"
 	"strings"
 
 	tele "gopkg.in/telebot.v4"
 )
+
+var usernamePattern = regexp.MustCompile(`^[a-z0-9_]{5,32}$`)
 
 // User identifies a Telegram user for command processing.
 type User struct {
@@ -33,19 +36,18 @@ func NewUser(sender *tele.User) User {
 	return user
 }
 
-// UserIgnore represents a user that is temporarily ignored.
-type UserIgnore struct {
-	Username   string
-	CreatedAt  int64 `gorm:"autoCreateTime"`
-	ValidUntil int64
-	CreatedBy  string
-	ChannelID  uint
+// NormalizeUsername canonicalizes a Telegram username for storage and comparison.
+func NormalizeUsername(username string) string {
+	username = strings.TrimSpace(username)
+	username = strings.TrimPrefix(username, "@")
+	return strings.ToLower(username)
 }
 
-// UserIgnoreRepository defines persistence operations for ignored users.
-type UserIgnoreRepository interface {
-	UserIgnoreList() ([]UserIgnore, error)
-	UserCheckIgnore(username string, channelID uint) bool
-	UserCleanupIgnorelist() error
-	UserIgnoreInsert(username string, durationSeconds int, createdBy string, channelID uint) error
+// ParseUsername validates and canonicalizes a Telegram username.
+func ParseUsername(username string) (string, error) {
+	normalized := NormalizeUsername(username)
+	if !usernamePattern.MatchString(normalized) {
+		return "", ErrInvalidUsername
+	}
+	return normalized, nil
 }

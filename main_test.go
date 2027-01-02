@@ -26,8 +26,6 @@ func TestConfigFromFile(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, "./modules/", cfg.ModulesPath, "Setting module path")
 	assert.Equal(t, "<TELEGRAM_TOKEN>", cfg.Token, "API TOKEN")
-	assert.Equal(t, 300, cfg.IgnoreDuration, "IgnoreDuration")
-	assert.Equal(t, true, cfg.Flags.Ignore, "Ignore Flags")
 }
 
 func TestSetUpConfigurationNotFound(t *testing.T) {

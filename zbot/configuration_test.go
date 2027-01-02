@@ -11,8 +11,6 @@ import (
 const validConfig = `
 zbot:
   token: <TELEGRAM_TOKEN>
-  ignore_duration: 300
-  ignore: true
   admins:
   - 123456 # telegram_id
 db:
@@ -52,8 +50,6 @@ func TestLoadConfigurationValid(t *testing.T) {
 	assert.NoError(t, err)
 
 	assert.Equal(t, "<TELEGRAM_TOKEN>", conf.Zbot.Token)
-	assert.Equal(t, 300, conf.Zbot.IgnoreDuration)
-	assert.True(t, conf.Zbot.Ignore)
 
 	assert.Equal(t, "sqlite", conf.Db.Engine)
 	assert.Equal(t, "db_name", conf.Db.Name)
