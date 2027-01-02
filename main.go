@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	env "github.com/caarlos0/env/v11"
@@ -41,6 +42,27 @@ func setupLogLevel(level string) *slog.LevelVar {
 	return logLevel
 }
 
+// sensitiveLogKeys are slog attribute keys whose values are redacted to ****
+// at emission time, so secrets never reach stdout or zbot.log (and therefore
+// can never be exported back by /logs).
+var sensitiveLogKeys = map[string]bool{
+	"token": true, "secret": true, "password": true, "passwd": true,
+	"dsn": true, "connection": true, "authorization": true,
+	"api_key": true, "apikey": true, "file": true, "filename": true,
+	"text": true, "payload": true, "message": true,
+}
+
+// redactSensitiveAttr is a slog ReplaceAttr hook that masks the values of
+// sensitive attribute keys before a log record is written. It applies at
+// every group nesting depth, so slog.Group("auth", "token", ...) and
+// logger.WithGroup("db").Info(..., "password", ...) are redacted too.
+func redactSensitiveAttr(_ []string, a slog.Attr) slog.Attr {
+	if sensitiveLogKeys[strings.ToLower(a.Key)] {
+		return slog.String(a.Key, "****")
+	}
+	return a
+}
+
 // setupLog configures the default slog logger to write to both stdout and a
 // file, with the given log level.
 func setupLog(level string) {
@@ -54,7 +76,7 @@ func setupLog(level string) {
 		w = io.MultiWriter(os.Stdout, f)
 	}
 
-	h := slog.NewTextHandler(w, &slog.HandlerOptions{Level: logLevel})
+	h := slog.NewTextHandler(w, &slog.HandlerOptions{Level: logLevel, ReplaceAttr: redactSensitiveAttr})
 	slog.SetDefault(slog.New(h))
 }
 

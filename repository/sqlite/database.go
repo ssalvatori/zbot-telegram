@@ -72,7 +72,7 @@ func (d *Database) Close() {
 
 // Init connect to sqlite db
 func (d *Database) Init() error {
-	slog.Info("Connecting to database", "file", d.File)
+	slog.Info("Connecting to database", "engine", d.Engine())
 
 	db, err := gorm.Open(sqlite.Open(d.File), &gorm.Config{
 		Logger:         newGORMLogger(slog.Default()),

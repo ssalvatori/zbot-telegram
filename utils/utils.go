@@ -60,7 +60,7 @@ func RunExternalCommand(command string, args ...string) string {
 
 // ParseCommand Parse and return command, expecting /command [arg1 arg2]
 func ParseCommand(text string) (string, error) {
-	slog.Debug("Parsing text", "text", text)
+	slog.Debug("Parsing command", "text_len", len(text))
 
 	commandPattern := regexp.MustCompile(`^\/([a-zA-Z0-9\_\-]+)([\s(\S*)]*)?`)
 	if commandPattern.MatchString(text) {

@@ -70,6 +70,26 @@ func (c *CommandElement) ProcessCommand(msg string, u repository.User, channelID
 	return c.command.ProcessText(msg, u, channelID, channelName, private, true)
 }
 
+// EntryCommand is implemented by commands that produce more than one output
+// message (e.g. /logs, which sends one message per log entry).
+type EntryCommand interface {
+	Entries(text string, u repository.User, channelID uint, channelName string, private bool, isCommand bool) ([]string, error)
+}
+
+// ProcessCommandEntries runs the wrapped command and returns its output as a
+// list of messages to send separately. Commands that do not implement
+// EntryCommand fall back to ProcessCommand and return a single message.
+func (c *CommandElement) ProcessCommandEntries(msg string, u repository.User, channelID uint, channelName string, private bool) ([]string, error) {
+	if ec, ok := c.command.(EntryCommand); ok {
+		return ec.Entries(msg, u, channelID, channelName, private, true)
+	}
+	out, err := c.command.ProcessText(msg, u, channelID, channelName, private, true)
+	if err != nil {
+		return nil, err
+	}
+	return []string{out}, nil
+}
+
 // ShowHelp returns the wrapped command's help message.
 func (c *CommandElement) ShowHelp(args ...string) string { return c.command.ShowHelp(args...) }
 
