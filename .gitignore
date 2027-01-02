@@ -24,9 +24,11 @@ _testmain.go
 *.prof
 
 .vscode/
+.idea/
 .cover/
 coverage.sh
 *.coverprofile
+*.diff
 
 zbot-telegram
 *.db

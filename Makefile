@@ -12,6 +12,10 @@ LDFLAGS := -X github.com/ssalvatori/zbot-telegram/zbot.version=$(VERSION) \
            -X github.com/ssalvatori/zbot-telegram/zbot.gitHash=$(GIT_HASH) \
            -X github.com/ssalvatori/zbot-telegram/zbot.buildTime=$(BUILD_TIME)
 
+DOCKER_BUILD_ARGS := --build-arg VERSION=$(VERSION) \
+                     --build-arg GIT_HASH=$(GIT_HASH) \
+                     --build-arg BUILD_TIME=$(BUILD_TIME)
+
 .DEFAULT_GOAL := build
 
 .PHONY: build release release-snapshot build-docker build-docker-multiarch build-docker-push test coverage lint clean clean-docker help
@@ -26,12 +30,12 @@ release-snapshot: ## Build a snapshot release locally (no publish)
 	goreleaser release --snapshot --clean
 
 build-docker: ## Build image for current platform
-	docker build -t $(DOCKER_IMAGE) --build-arg OS=linux --build-arg ARCH=amd64 .
+	docker build -t $(DOCKER_IMAGE) $(DOCKER_BUILD_ARGS) .
 
 build-docker-multiarch: ## Build and load multi-arch image (linux/amd64 + linux/arm64) using buildx
 	docker buildx build \
 		--platform $(DOCKER_PLATFORMS) \
-		--build-arg OS=linux \
+		$(DOCKER_BUILD_ARGS) \
 		-t $(DOCKER_IMAGE):$(VERSION) \
 		-t $(DOCKER_IMAGE):latest \
 		--load \
@@ -40,7 +44,7 @@ build-docker-multiarch: ## Build and load multi-arch image (linux/amd64 + linux/
 build-docker-push: ## Build and push multi-arch image to registry (set DOCKER_IMAGE to full registry path)
 	docker buildx build \
 		--platform $(DOCKER_PLATFORMS) \
-		--build-arg OS=linux \
+		$(DOCKER_BUILD_ARGS) \
 		-t $(DOCKER_IMAGE):$(VERSION) \
 		-t $(DOCKER_IMAGE):latest \
 		--push \

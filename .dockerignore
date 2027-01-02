@@ -1,0 +1,16 @@
+.git
+.github/
+.idea/
+.vscode/
+graft/
+db-old/
+*.db
+*.db-wal
+*.db-shm
+*.log
+*.diff
+coverage.out
+*.coverprofile
+zbot.conf
+zbot_dev.conf
+zbot-telegram
