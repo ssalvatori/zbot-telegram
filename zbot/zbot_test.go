@@ -690,8 +690,9 @@ func (s *stubAPI) Send(to tele.Recipient, what interface{}, opts ...interface{})
 	return &tele.Message{ID: len(s.messages)}, nil
 }
 
-// addedToGroupCtx implements tele.Context for testing handleAddedToGroup.
+// addedToGroupCtx embeds tele.Context so only the methods exercised in tests are implemented.
 type addedToGroupCtx struct {
+	tele.Context
 	sender *tele.User
 	chat   *tele.Chat
 	msg    *tele.Message
@@ -699,56 +700,15 @@ type addedToGroupCtx struct {
 	api    tele.API
 }
 
-func (m *addedToGroupCtx) Bot() tele.API                                { return m.api }
-func (m *addedToGroupCtx) Update() tele.Update                          { return tele.Update{} }
-func (m *addedToGroupCtx) Message() *tele.Message                       { return m.msg }
-func (m *addedToGroupCtx) Callback() *tele.Callback                     { return nil }
-func (m *addedToGroupCtx) Query() *tele.Query                           { return nil }
-func (m *addedToGroupCtx) InlineResult() *tele.InlineResult             { return nil }
-func (m *addedToGroupCtx) ShippingQuery() *tele.ShippingQuery           { return nil }
-func (m *addedToGroupCtx) PreCheckoutQuery() *tele.PreCheckoutQuery     { return nil }
-func (m *addedToGroupCtx) Payment() *tele.Payment                       { return nil }
-func (m *addedToGroupCtx) Poll() *tele.Poll                             { return nil }
-func (m *addedToGroupCtx) PollAnswer() *tele.PollAnswer                 { return nil }
-func (m *addedToGroupCtx) ChatMember() *tele.ChatMemberUpdate           { return nil }
-func (m *addedToGroupCtx) ChatJoinRequest() *tele.ChatJoinRequest       { return nil }
-func (m *addedToGroupCtx) Migration() (int64, int64)                    { return 0, 0 }
-func (m *addedToGroupCtx) Topic() *tele.Topic                           { return nil }
-func (m *addedToGroupCtx) Boost() *tele.BoostUpdated                    { return nil }
-func (m *addedToGroupCtx) BoostRemoved() *tele.BoostRemoved             { return nil }
-func (m *addedToGroupCtx) PurchasedPaidMedia() *tele.PaidMediaPurchased { return nil }
-func (m *addedToGroupCtx) Sender() *tele.User                           { return m.sender }
-func (m *addedToGroupCtx) Chat() *tele.Chat                             { return m.chat }
-func (m *addedToGroupCtx) Recipient() tele.Recipient                    { return m.chat }
-func (m *addedToGroupCtx) Text() string                                 { return "" }
-func (m *addedToGroupCtx) ThreadID() int                                { return 0 }
-func (m *addedToGroupCtx) Entities() tele.Entities                      { return nil }
-func (m *addedToGroupCtx) Data() string                                 { return "" }
-func (m *addedToGroupCtx) Args() []string                               { return nil }
+func (m *addedToGroupCtx) Bot() tele.API             { return m.api }
+func (m *addedToGroupCtx) Message() *tele.Message    { return m.msg }
+func (m *addedToGroupCtx) Sender() *tele.User        { return m.sender }
+func (m *addedToGroupCtx) Chat() *tele.Chat          { return m.chat }
+func (m *addedToGroupCtx) Recipient() tele.Recipient { return m.chat }
 func (m *addedToGroupCtx) Send(what interface{}, opts ...interface{}) error {
 	m.sent = what.(string)
 	return nil
 }
-func (m *addedToGroupCtx) SendAlbum(a tele.Album, opts ...interface{}) error       { return nil }
-func (m *addedToGroupCtx) Reply(what interface{}, opts ...interface{}) error       { return nil }
-func (m *addedToGroupCtx) Forward(msg tele.Editable, opts ...interface{}) error    { return nil }
-func (m *addedToGroupCtx) ForwardTo(to tele.Recipient, opts ...interface{}) error  { return nil }
-func (m *addedToGroupCtx) Edit(what interface{}, opts ...interface{}) error        { return nil }
-func (m *addedToGroupCtx) EditCaption(caption string, opts ...interface{}) error   { return nil }
-func (m *addedToGroupCtx) EditOrSend(what interface{}, opts ...interface{}) error  { return nil }
-func (m *addedToGroupCtx) EditOrReply(what interface{}, opts ...interface{}) error { return nil }
-func (m *addedToGroupCtx) Delete() error                                           { return nil }
-func (m *addedToGroupCtx) DeleteAfter(d time.Duration) *time.Timer                 { return nil }
-func (m *addedToGroupCtx) Notify(action tele.ChatAction) error                     { return nil }
-func (m *addedToGroupCtx) Ship(what ...interface{}) error                          { return nil }
-func (m *addedToGroupCtx) Accept(errorMessage ...string) error                     { return nil }
-func (m *addedToGroupCtx) Answer(resp *tele.QueryResponse) error                   { return nil }
-func (m *addedToGroupCtx) AnswerGuest(result tele.Result) error                    { return nil }
-func (m *addedToGroupCtx) Respond(resp ...*tele.CallbackResponse) error            { return nil }
-func (m *addedToGroupCtx) RespondText(text string) error                           { return nil }
-func (m *addedToGroupCtx) RespondAlert(text string) error                          { return nil }
-func (m *addedToGroupCtx) Get(key string) interface{}                              { return nil }
-func (m *addedToGroupCtx) Set(key string, val interface{})                         {}
 
 func TestHandleAddedToGroupAdmin(t *testing.T) {
 	dbMock := &repository.ZbotDatabaseMock{}
@@ -828,29 +788,13 @@ func TestHandleAddedToGroupAdminWithoutUsername(t *testing.T) {
 	// Channel is tracked in database via AddChannel/EnableChannel
 }
 
-// myChatMemberCtx implements tele.Context for testing handleMyChatMember.
+// myChatMemberCtx embeds tele.Context so only the methods exercised in tests are implemented.
 type myChatMemberCtx struct {
+	tele.Context
 	member *tele.ChatMemberUpdate
 }
 
-func (m *myChatMemberCtx) Bot() tele.API                                { return nil }
-func (m *myChatMemberCtx) Update() tele.Update                          { return tele.Update{} }
-func (m *myChatMemberCtx) Message() *tele.Message                       { return nil }
-func (m *myChatMemberCtx) Callback() *tele.Callback                     { return nil }
-func (m *myChatMemberCtx) Query() *tele.Query                           { return nil }
-func (m *myChatMemberCtx) InlineResult() *tele.InlineResult             { return nil }
-func (m *myChatMemberCtx) ShippingQuery() *tele.ShippingQuery           { return nil }
-func (m *myChatMemberCtx) PreCheckoutQuery() *tele.PreCheckoutQuery     { return nil }
-func (m *myChatMemberCtx) Payment() *tele.Payment                       { return nil }
-func (m *myChatMemberCtx) Poll() *tele.Poll                             { return nil }
-func (m *myChatMemberCtx) PollAnswer() *tele.PollAnswer                 { return nil }
-func (m *myChatMemberCtx) ChatMember() *tele.ChatMemberUpdate           { return m.member }
-func (m *myChatMemberCtx) ChatJoinRequest() *tele.ChatJoinRequest       { return nil }
-func (m *myChatMemberCtx) Migration() (int64, int64)                    { return 0, 0 }
-func (m *myChatMemberCtx) Topic() *tele.Topic                           { return nil }
-func (m *myChatMemberCtx) Boost() *tele.BoostUpdated                    { return nil }
-func (m *myChatMemberCtx) BoostRemoved() *tele.BoostRemoved             { return nil }
-func (m *myChatMemberCtx) PurchasedPaidMedia() *tele.PaidMediaPurchased { return nil }
+func (m *myChatMemberCtx) ChatMember() *tele.ChatMemberUpdate { return m.member }
 func (m *myChatMemberCtx) Sender() *tele.User {
 	if m.member != nil {
 		return m.member.Sender
@@ -864,34 +808,6 @@ func (m *myChatMemberCtx) Chat() *tele.Chat {
 	return nil
 }
 func (m *myChatMemberCtx) Recipient() tele.Recipient { return m.Chat() }
-func (m *myChatMemberCtx) Text() string              { return "" }
-func (m *myChatMemberCtx) ThreadID() int             { return 0 }
-func (m *myChatMemberCtx) Entities() tele.Entities   { return nil }
-func (m *myChatMemberCtx) Data() string              { return "" }
-func (m *myChatMemberCtx) Args() []string            { return nil }
-func (m *myChatMemberCtx) Send(what interface{}, opts ...interface{}) error {
-	return nil
-}
-func (m *myChatMemberCtx) SendAlbum(a tele.Album, opts ...interface{}) error       { return nil }
-func (m *myChatMemberCtx) Reply(what interface{}, opts ...interface{}) error       { return nil }
-func (m *myChatMemberCtx) Forward(msg tele.Editable, opts ...interface{}) error    { return nil }
-func (m *myChatMemberCtx) ForwardTo(to tele.Recipient, opts ...interface{}) error  { return nil }
-func (m *myChatMemberCtx) Edit(what interface{}, opts ...interface{}) error        { return nil }
-func (m *myChatMemberCtx) EditCaption(caption string, opts ...interface{}) error   { return nil }
-func (m *myChatMemberCtx) EditOrSend(what interface{}, opts ...interface{}) error  { return nil }
-func (m *myChatMemberCtx) EditOrReply(what interface{}, opts ...interface{}) error { return nil }
-func (m *myChatMemberCtx) Delete() error                                           { return nil }
-func (m *myChatMemberCtx) DeleteAfter(d time.Duration) *time.Timer                 { return nil }
-func (m *myChatMemberCtx) Notify(action tele.ChatAction) error                     { return nil }
-func (m *myChatMemberCtx) Ship(what ...interface{}) error                          { return nil }
-func (m *myChatMemberCtx) Accept(errorMessage ...string) error                     { return nil }
-func (m *myChatMemberCtx) Answer(resp *tele.QueryResponse) error                   { return nil }
-func (m *myChatMemberCtx) AnswerGuest(result tele.Result) error                    { return nil }
-func (m *myChatMemberCtx) Respond(resp ...*tele.CallbackResponse) error            { return nil }
-func (m *myChatMemberCtx) RespondText(text string) error                           { return nil }
-func (m *myChatMemberCtx) RespondAlert(text string) error                          { return nil }
-func (m *myChatMemberCtx) Get(key string) interface{}                              { return nil }
-func (m *myChatMemberCtx) Set(key string, val interface{})                         {}
 
 func TestHandleMyChatMemberKicked(t *testing.T) {
 	dbMock := &repository.ZbotDatabaseMock{}
