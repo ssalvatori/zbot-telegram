@@ -66,6 +66,50 @@ func TestCommandElementProcessTextError(t *testing.T) {
 	assert.ErrorIs(t, err, ErrNextCommand)
 }
 
+type fakeEntryCommand struct {
+	entries []string
+	err     error
+}
+
+func (f *fakeEntryCommand) ShowHelp(args ...string) string { return "fake help" }
+
+func (f *fakeEntryCommand) ShowDescription() string { return "fake description" }
+
+func (f *fakeEntryCommand) ProcessText(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) (string, error) {
+	return "", ErrNextCommand
+}
+
+func (f *fakeEntryCommand) Entries(text string, user repository.User, channelID uint, channelName string, private bool, isCommand bool) ([]string, error) {
+	return f.entries, f.err
+}
+
+func TestCommandElementProcessCommandEntries(t *testing.T) {
+	elem := NewCommandElement("/logs", &fakeEntryCommand{entries: []string{"a", "b", "c"}})
+
+	entries, err := elem.ProcessCommandEntries("/logs", userTest, 1, "chat", true)
+
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"a", "b", "c"}, entries)
+}
+
+func TestCommandElementProcessCommandEntriesFallback(t *testing.T) {
+	// Commands that do not implement EntryCommand fall back to a single message.
+	elem := NewCommandElement("/ping", &fakeCommand{output: "pong"})
+
+	entries, err := elem.ProcessCommandEntries("ping", userTest, 1, "chat", true)
+
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"pong"}, entries)
+}
+
+func TestCommandElementProcessCommandEntriesError(t *testing.T) {
+	elem := NewCommandElement("/logs", &fakeEntryCommand{err: ErrNextCommand})
+
+	_, err := elem.ProcessCommandEntries("/logs", userTest, 1, "chat", true)
+
+	assert.ErrorIs(t, err, ErrNextCommand)
+}
+
 func TestCommandsShowHelp(t *testing.T) {
 	tests := []struct {
 		name            string

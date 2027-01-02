@@ -65,6 +65,10 @@ const defaultIgnoreDuration = 300
 // commandPrefix matches messages that should be processed as bot commands (starting with ! or ?)
 var commandPrefix = regexp.MustCompile(`^[!?]`)
 
+// teleNewBot creates the telebot instance; it is a var so tests can stub it
+// and run the bot without real network access.
+var teleNewBot = tele.NewBot
+
 // LoadConfig maps the on-disk configuration into a Config.
 func LoadConfig(conf *Configuration) (Config, error) {
 	cfg := Config{
@@ -161,12 +165,31 @@ func (b *Bot) buildBaseCommands() *command.CommandsList {
 	return cl
 }
 
+// logSecrets builds the list of secret values that /logs must redact (****):
+// the bot token plus the DB connection string, including the raw value behind
+// formatted connection strings (e.g. the bare "/path/file.db" inside
+// "DB: /path/file.db").
+func logSecrets(token, connInfo string) []string {
+	secrets := []string{token, connInfo}
+	if raw := strings.TrimPrefix(connInfo, "DB: "); raw != connInfo {
+		secrets = append(secrets, raw)
+	}
+	return secrets
+}
+
 // buildAdminCommands list of commands that can be run by admins in private chat with the bot.
 func (b *Bot) buildAdminCommands() []command.CommandElement {
+	// Secrets that must be redacted (****) before log entries are sent back
+	// by the /logs command.
+	secrets := logSecrets(b.cfg.Token, b.db.GetConnectionInfo())
+	logPath := b.cfg.LogFileName
+	if logPath == "" {
+		logPath = command.DefaultLogsPath
+	}
 	cmds := []command.CommandElement{
 		*command.NewCommandElement("/version", &command.VersionCommand{GitHash: gitHash, Version: version, BuildTime: buildTime}),
 		*command.NewCommandElement("/ping", &command.PingCommand{}),
-		*command.NewCommandElement("/logs", &command.LogsCommand{Path: command.DefaultLogsPath}),
+		*command.NewCommandElement("/logs", &command.LogsCommand{Path: logPath, Secrets: secrets}),
 	}
 	return cmds
 }
@@ -175,13 +198,13 @@ func (b *Bot) buildAdminCommands() []command.CommandElement {
 // is cancelled or a fatal error occurs.
 func (b *Bot) Run(ctx context.Context) error {
 	slog.Info("Loading zbot-telegram", "version", version, "buildTime", buildTime, "gitHash", gitHash)
-	slog.Info("Database", "engine", b.db.Engine(), "connection", b.db.GetConnectionInfo())
+	slog.Info("Database", "engine", b.db.Engine())
 	slog.Info("Modules", "path", b.cfg.ModulesPath)
 	slog.Info("Configuration Flags", "ignore", b.cfg.Flags.Ignore)
 
 	poller := &tele.LongPoller{Timeout: 10 * time.Second}
 
-	tb, err := tele.NewBot(tele.Settings{
+	tb, err := teleNewBot(tele.Settings{
 		Token:  b.cfg.Token,
 		Poller: tele.NewMiddlewarePoller(poller, b.filterUpdate),
 	})
@@ -268,7 +291,7 @@ func (b *Bot) handleExternalModule(c tele.Context) error {
 	if sender != nil {
 		senderName = sender.Username
 	}
-	slog.Debug("incoming message", "user", senderName, "text", c.Text(), "payload", c.Message().Payload, "private", c.Message().Private())
+	slog.Debug("incoming message", "user", senderName, "private", c.Message().Private(), "text_len", len(c.Text()))
 
 	response := b.runExternalModule(c.Message())
 	if err := c.Send(response); err != nil {
@@ -463,7 +486,15 @@ func (b *Bot) runExternalModule(message *tele.Message) string {
 // messagesProcessing decides whether a message is a command for the bot and runs it.
 func (b *Bot) messagesProcessing(message *tele.Message) string {
 
-	slog.Debug("message", "chat", message, "text", message.Text)
+	// Never log the full message struct or its raw text: it can contain
+	// tokens, PII or private chat content that would land in zbot.log.
+	chatID := int64(0)
+	chatType := tele.ChatType("")
+	if message.Chat != nil {
+		chatID = message.Chat.ID
+		chatType = message.Chat.Type
+	}
+	slog.Debug("message received", "chat_id", chatID, "chat_type", chatType, "text_len", len(message.Text))
 
 	if message.Sender == nil {
 		slog.Debug("message has no sender, skipping")
@@ -489,7 +520,7 @@ func (b *Bot) messagesProcessing(message *tele.Message) string {
 		return ""
 	}
 
-	slog.Debug("received command", "user", username, "text", message.Text)
+	slog.Debug("received command", "user", username, "cmd", command.GetCommandName(message.Text), "text_len", len(message.Text))
 	return b.cmdProcessing(*message, channel, private)
 }
 

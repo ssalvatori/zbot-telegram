@@ -92,6 +92,43 @@ func TestSetupLogWritesToFile(t *testing.T) {
 	assert.Contains(t, string(content), "file log test message")
 }
 
+func TestSetupLogRedactsSensitiveKeys(t *testing.T) {
+	chdirTemp(t)
+
+	setupLog("debug")
+	slog.Info("startup", "token", "123456789:AAEsecretBotToken0123456789abcdef", "file", "/secret/bot.db", "engine", "sqlite")
+	slog.Info("grouped", slog.Group("auth", "token", "groupedsecret", "user", "alice"))
+	slog.Debug("plain", "text", "hello world", "filename", "/etc/zbot.conf", "chat", "somechat")
+
+	content, err := os.ReadFile(logFileName)
+	require.NoError(t, err)
+	got := string(content)
+	assert.Contains(t, got, "token=****")
+	assert.Contains(t, got, "file=****")
+	assert.Contains(t, got, "text=****")
+	assert.Contains(t, got, "filename=****")
+	assert.Contains(t, got, "engine=sqlite")
+	assert.Contains(t, got, "chat=somechat") // operational key: kept at emission, /logs export still redacts it
+	assert.Contains(t, got, "auth.token=****")
+	assert.Contains(t, got, "auth.user=alice")
+	assert.NotContains(t, got, "AAEsecretBotToken")
+	assert.NotContains(t, got, "groupedsecret")
+	assert.NotContains(t, got, "/secret/bot.db")
+	assert.NotContains(t, got, "/etc/zbot.conf")
+	assert.NotContains(t, got, "hello world")
+}
+
+func TestRedactSensitiveAttr(t *testing.T) {
+	// Sensitive keys are redacted at the top level AND inside groups.
+	assert.Equal(t, slog.String("token", "****"), redactSensitiveAttr(nil, slog.String("token", "abc")))
+	assert.Equal(t, slog.String("Token", "****"), redactSensitiveAttr(nil, slog.String("Token", "abc")))
+	assert.Equal(t, slog.String("token", "****"), redactSensitiveAttr([]string{"auth"}, slog.String("token", "abc")))
+	assert.Equal(t, slog.String("password", "****"), redactSensitiveAttr([]string{"db", "nested"}, slog.String("password", "hunter2")))
+	// Non-sensitive keys pass through at any depth.
+	assert.Equal(t, slog.String("user", "bob"), redactSensitiveAttr(nil, slog.String("user", "bob")))
+	assert.Equal(t, slog.String("user", "bob"), redactSensitiveAttr([]string{"auth"}, slog.String("user", "bob")))
+}
+
 func TestReadConfigurationNotFound(t *testing.T) {
 	_, err := zbot.LoadConfiguration("/nonexistent/path/zbot.conf")
 	assert.Error(t, err)

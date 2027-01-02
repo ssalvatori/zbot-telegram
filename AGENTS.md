@@ -4,6 +4,10 @@ This file provides instructions for AI coding agents to effectively work on this
 
 Each development should be done using `git worktree` creating them from the branch `update`.
 
+## Coverage
+
+Unit test should be created with at least 80% of coverage.
+
 ## Development Process
 
 Use `Makefile` for common commands.

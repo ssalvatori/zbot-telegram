@@ -60,20 +60,28 @@ func (b *Bot) registerAdminCommands(tb *tele.Bot) {
 		// for cmd := b.adminCommandsList.List.Front(); cmd != nil; cmd = cmd.Next() {
 		for _, cmd := range b.adminCmds {
 
-			slog.Debug("Registering command", "cmd", cmd.CmdString, "for admin_username", admin.Username, "admin_id", admin.ID)
+			slog.Debug("Registering command", "cmd", cmd.CmdString, "admin_username", admin.Username, "admin_id", admin.ID)
 
+			// Admin commands only work in private chat with the bot: messages
+			// sent in group chats are ignored without any response.
 			tb.Handle(cmd.CmdString, func(c tele.Context) error {
-				//TODO: Run the Command.ProcessText
 				admin := repository.NewUser(c.Sender())
 				chatName := ""
 
-				msg, err := cmd.ProcessCommand(c.Text(), admin, 0, chatName, true)
+				entries, err := cmd.ProcessCommandEntries(c.Text(), admin, 0, chatName, true)
 				if err != nil {
 					slog.Error("Error processing admin command", "err", err)
 					return nil
 				}
-				return c.Send(msg)
-			}, zbotMiddleware.AdminOnly(b.IsAdmin))
+				// Each entry is sent in a separated message (see doc/admin.md).
+				for _, entry := range entries {
+					if err := c.Send(entry); err != nil {
+						slog.Error("send admin command entry error", "err", err)
+						return err
+					}
+				}
+				return nil
+			}, zbotMiddleware.AdminOnly(b.IsAdmin), zbotMiddleware.PrivateOnly())
 
 			adminCommands = append(adminCommands, tele.Command{
 				Text:        cmd.CmdString,
@@ -91,7 +99,7 @@ func (b *Bot) registerAdminCommands(tb *tele.Bot) {
 				helpMessage += fmt.Sprintf("%s - %s\n", cmd.CmdString, cmd.ShowDescription())
 			}
 			return c.Send(helpMessage)
-		}, zbotMiddleware.AdminOnly(b.IsAdmin))
+		}, zbotMiddleware.AdminOnly(b.IsAdmin), zbotMiddleware.PrivateOnly())
 
 		adminCommands = append(adminCommands, tele.Command{
 			Text:        "/help",
